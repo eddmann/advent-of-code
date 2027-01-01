@@ -1,70 +1,54 @@
-input: read("aoc://2022/11")
+input: read("aoc2022_day11.input")
 
-let parse_op = |op| match split(" ", op) {
-  ["+", v] { _ + int(v) }
-  ["*", "old"] { |o| o * o }
-  ["*", v] { _ * int(v) }
+let operation = |line| match regex_match("old (.) (.+)", line) {
+  ["*", "old"] { |old| old * old }
+  ["*", factor] { _ * int(factor) }
+  ["+", amount] { _ + int(amount) }
 }
 
-let parse_monkeys = |input| {
-  let parse_monkey = |monkey| {
-    let [items] = monkey
-      |> regex_match("items: (.+)")
-      |> map(split(",") >> map(int))
-    let [op] = monkey
-      |> regex_match("= old (.+)")
-      |> map(parse_op)
-    let [divisor] = monkey
-      |> regex_match("by (.+)")
-      |> map(int)
-    let [yes, no] = monkey
-      |> regex_match("(\\d+)\\n.+throw to monkey (\\d+)$")
-      |> map(int)
-    let throw_to = |worry_level| if worry_level % divisor == 0 { yes } else { no };
-
-    #{items, op, divisor, throw_to, "activity": 0}
-  };
-
-  input
-    |> split("\n\n")
-    |> map(parse_monkey)
+let monkey = |description| {
+  let [_, starting, rule, condition, yes, no] = lines(description)
+  let items = ints(starting)
+  let inspect = operation(rule)
+  let [divisor] = ints(condition)
+  let [success] = ints(yes)
+  let [failure] = ints(no)
+  let target = |worry| if worry % divisor == 0 { success } else { failure }
+  #{items, inspect, divisor, target}
 }
 
-let round = |apply_relief, monkeys| {
-  0..size(monkeys) |> fold(monkeys) |monkeys, position| {
-    let monkey = monkeys[position];
+let parse = split("\n\n") >> map(monkey)
 
-    monkey["items"]
-      |> fold(monkeys) |monkeys, item| {
-        let worry_level = item
-          |> monkey["op"]
-          |> apply_relief;
+// Items never interact. Follow one item's path, advancing the round
+// whenever it is thrown to a monkey whose turn has already passed.
+let business = |rounds, relief, monkeys| {
+  let mut activity = [0] * size(monkeys)
+  let inspections = monkeys |> map(get("inspect"))
+  let targets = monkeys |> map(get("target"))
 
-        monkeys |> update(monkey["throw_to"](worry_level), update("items", _ + [worry_level]))
-      }
-      |> update(position, update("activity", _ + size(monkey["items"])) >> assoc("items", []))
+  let follow = |index, item, remaining| {
+    if remaining == 0 { return nil }
+    activity = assoc(index, activity[index] + 1, activity)
+    let worry = item |> inspections[index] |> relief
+    let next = targets[index](worry)
+    follow(next, worry, if next <= index { remaining - 1 } else { remaining })
   }
+
+  0..size(monkeys)
+    |> each |index| { monkeys[index]["items"] |> each(follow(index, _, rounds)) }
+  activity
+    |> sort(>)
+    |> take(2)
+    |> reduce(*)
 }
 
-let monkey_business = map(get("activity")) >> sort(<) >> |[a, b]| a * b
-
-part_one: {
-  parse_monkeys(input)
-    |> iterate(round(_ / 3))
-    |> get(20)
-    |> monkey_business
-}
+part_one: parse(input) |> business(20, _ / 3)
 
 part_two: {
-  let monkeys = parse_monkeys(input)
-  let manageable_level = monkeys
-    |> map(get("divisor"))
-    |> reduce(*);
-
-  monkeys
-    |> iterate(round(_ % manageable_level))
-    |> get(10_000)
-    |> monkey_business
+  let monkeys = parse(input)
+  // Every divisibility test survives reduction by this common multiple.
+  let modulus = monkeys |> map(get("divisor")) |> reduce(*)
+  business(10_000, _ % modulus, monkeys)
 }
 
 test: {
@@ -101,7 +85,7 @@ Monkey 3:
 }
 
 test: {
-  input: read("aoc://2022/11")
+  input: read("aoc2022_day11.input")
   part_one: 119715
   part_two: 18085004878
 }

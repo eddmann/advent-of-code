@@ -1,4 +1,4 @@
-input: read("aoc://2022/21")
+input: read("aoc2022_day21.input")
 
 let parse_jobs = lines >> map(split(": ")) >> dict
 
@@ -7,7 +7,7 @@ let build_expression = |jobs| {
     ["humn"] { ["humn"] }
     [const] { [int(const)] }
     [lhs, op, rhs] { [recur(lhs), op, recur(rhs)] }
-  };
+  }
 
   recur("root")
 }
@@ -37,17 +37,23 @@ let yell = |lhs, rhs| match lhs {
   _ { evaluate(rhs) }
 }
 
-part_one: {
-  parse_jobs(input)
-    |> build_expression
-    |> evaluate
-}
+part_one: parse_jobs(input) |> build_expression |> evaluate
 
 part_two: {
   parse_jobs(input)
     |> assoc("humn", "humn")
     |> build_expression
-    |> |[lhs, _, rhs]| yell(lhs, rhs)
+    |> |[lhs, _, rhs]| if contains_human?(lhs) {
+      yell(lhs, rhs)
+    } else {
+      yell(rhs, lhs)
+    }
+}
+
+test: {
+  input: "root: left + rght\nleft: 10\nrght: unit - humn\nunit: 15\nhumn: 3"
+  part_one: 22
+  part_two: 5
 }
 
 test: {
@@ -72,7 +78,7 @@ hmdt: 32"
 }
 
 test: {
-  input: read("aoc://2022/21")
+  input: read("aoc2022_day21.input")
   part_one: 158661812617812
   part_two: 3352886133831
 }

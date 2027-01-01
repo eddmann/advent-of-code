@@ -1,4 +1,4 @@
-input: read("aoc://2022/14")
+input: read("aoc2022_day14.input")
 
 let parse_scan = lines >> map(split(" -> ") >> map(ints))
 
@@ -11,49 +11,37 @@ let line_between = |[x1, y1], [x2, y2]| if y1 == y2 {
 let plot_rock = |scans| {
   let plot = |scan| {
     scan[1..]
-      |> fold([scan[0]], |rock, point| rock + line_between(rock[-1], point))
+      |> fold([scan[0]], |rock, point| into(rock, line_between(rock[-1], point)))
       |> set
-  };
+  }
 
-  scans
-    |> map(plot)
-    |> reduce(+)
+  scans |> map(plot) |> reduce(+)
 }
 
-let pour = |point, rock, sand| {
-  let next_point = [[0, 1], [-1, 1], [1, 1]]
-    |> map(point `vec_add` _)
-    |> find(|point| rock `excludes?` point && sand `excludes?` point)
-
-  if next_point == nil {
-    return sand + {point}
-  };
-
-  pour(next_point, rock, sand)
+// Keep the path to the last settled grain. Only its final step needs
+// reconsidering, since the earlier part of the descent is unchanged.
+let settle = |with_floor, input| {
+  let rocks = parse_scan(input) |> plot_rock
+  let floor = max(map(second, rocks)) + 2
+  let descend = |path, occupied, total| {
+    if !path { return total }
+    let [x, y] = path[-1]
+    if !with_floor && y == floor - 1 { return total }
+    let next =
+      [[x, y + 1], [x - 1, y + 1], [x + 1, y + 1]]
+        |> find(|point| point[1] < floor && occupied `excludes?` point)
+    if let point = next {
+      descend(push(point, path), occupied, total)
+    } else {
+      descend(path[0..-1], push(path[-1], occupied), total + 1)
+    }
+  }
+  descend([[500, 0]], rocks, 0)
 }
 
-let lowest_height = list >> map(|[_, y]| y) >> max
+part_one: settle(false, input)
 
-let top = [500, 0]
-
-part_one: {
-  let rock = parse_scan(input) |> plot_rock
-  let void = 0..=top[0] * 2 |> map(|x| [x, lowest_height(rock) + 1]);
-
-  iterate(pour(top, rock + void), {})
-    |> find(|sand| lowest_height(sand) == lowest_height(rock))
-    |> size
-    |> _ - 1
-}
-
-part_two: {
-  let rock = parse_scan(input) |> plot_rock
-  let floor = 0..=top[0] * 2 |> map(|x| [x, lowest_height(rock) + 2]);
-
-  iterate(pour(top, rock + floor), {})
-    |> find(_ `includes?` top)
-    |> size
-}
+part_two: settle(true, input)
 
 test: {
   input: "498,4 -> 498,6 -> 496,6
@@ -65,7 +53,7 @@ test: {
 
 @slow
 test: {
-  input: read("aoc://2022/14")
+  input: read("aoc2022_day14.input")
   part_one: 638
   part_two: 31722
 }

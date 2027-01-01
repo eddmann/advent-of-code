@@ -1,137 +1,71 @@
-input: read("aoc://2022/17")
+input: read("aoc2022_day17.input")
 
-let parse_rocks = |rocks| {
-  let parse_rock = |rock| {
-    zip(
-      0..,
-      rock
-        |> lines
-        |> reverse
-    ) |> flat_map |[y, row]| {
-      zip(0.., row)
-        |> filter(|[_, el]| el == "#")
-        |> map(|[x]| [y, x])
-    }
-  };
+// Each row uses seven bits, with bit zero against the left wall.
+// A shape is [width, rows], from the bottom of the rock upwards.
+let shapes = [[4, [15]], [3, [2, 7, 2]], [3, [7, 4, 4]], [1, [1, 1, 1, 1]], [2, [3, 3]]]
 
-  rocks
-    |> map(parse_rock)
-    |> cycle
-}
-
-let parse_jet_pattern = split("") >> map(|d| if d == "<" { [0, -1] } else { [0, 1] }) >> cycle
-
-let move = |rock, direction| {
-  rock |> map(_ `vec_add` direction)
-}
-
-let chamber_height = map(|[y]| y) >> max
-
-let empty_space? = |chamber, rock| {
-  rock |> all?(chamber `excludes?` _)
-}
-
-let push_rock = |chamber, direction, rock| {
-  let pushed_rock = rock `move` direction
-
-  let xs = pushed_rock |> map(|[_, x]| x)
-  let is_within_boundary = min(xs) > -1 && max(xs) < 7;
-
-  if is_within_boundary && chamber `empty_space?` pushed_rock { pushed_rock } else { rock }
-}
-
-let attempt_rock_fall = |chamber, rock| {
-  let fallen_rock = rock `move` [-1, 0]
-
-  let is_above_floor = min(fallen_rock |> map(|[y]| y)) > 0;
-
-  if is_above_floor && chamber `empty_space?` fallen_rock { fallen_rock }
-}
-
-let falling_rock = |jets, chamber, rock| {
-  let pushed_rock = rock |> push_rock(chamber, first(jets))
-  let fallen_rock = pushed_rock |> attempt_rock_fall(chamber);
-
-  if fallen_rock {
-    falling_rock(rest(jets), chamber, fallen_rock)
-  } else {
-    [rest(jets), chamber + pushed_rock]
+let drop = |jets, jet, chamber, [width, rock]| {
+  let rows = zip(0.., rock) |> list
+  let fits? = |x, y| {
+    x >= 0 &&
+      x + width <= 7 &&
+      all?(
+        |[i, mask]| { bit_and(chamber[y + i] ?? 0, bit_shift_left(mask, x)) == 0 },
+        rows,
+      )
   }
+  let fall = |x, y, jet| {
+    let pushed = x + jets[jet]
+    let column = if fits?(pushed, y) { pushed } else { x }
+    let next = (jet + 1) % size(jets)
+    if fits?(column, y - 1) { return fall(column, y - 1, next) }
+    let settled =
+      rows
+        |> fold(chamber) |out, [i, mask]| {
+          out |> update(y + i, |row| (row ?? 0) + bit_shift_left(mask, column))
+        }
+    [next, settled, y - 1]
+  }
+  fall(2, size(chamber) + 3, jet)
 }
 
-let drop_rock = |[jets, rocks, chamber]| {
-  let current_height = chamber_height(chamber)
-  let start_height = if current_height { current_height + 4 } else { 4 }
-  let next_rock = first(rocks) `move` [start_height, 2]
-
-  let [next_jets, next_chamber] = falling_rock(jets, chamber, next_rock);
-
-  [next_jets, rest(rocks), next_chamber]
-}
-
-let rock_shapes = ["####", ".#.\n###\n.#.", "..#\n..#\n###", "#\n#\n#\n#", "##\n##"]
-
-let cycle_detector = || {
+let height_after = |target, input| {
+  let jets = first(lines(input)) |> map(|c| if c == "<" { -1 } else { 1 })
   let mut seen = #{}
-  let mut drops = 0;
-
-  |[jets, rocks, chamber]| {
-    drops = drops + 1
-
-    let height = chamber_height(chamber)
-    let chamber_top = chamber
-      |> filter(|[y]| y > height - 20)
-      |> map(|[y, x]| [height - y, x])
-    let key = [first(jets), first(rocks), chamber_top]
-
-    if seen[key] {
-      return [[drops, height], seen[key]]
+  let mut depths = []
+  let simulate = |count, jet, chamber, skipped| {
+    let height = size(chamber) - 1
+    if count == target { return height + skipped }
+    let shape = count % size(shapes)
+    if shape == 0 && skipped == 0 {
+      // Compare at the same shape and jet phase. A matching surface is
+      // sufficient only when no collision probe went below those rows.
+      let base = max(0, height - 31)
+      let key = [jet, chamber[base..]]
+      if let [previous, old_height, old_base] = seen[key] {
+        let period = count - previous
+        let cycles = (target - count) / period
+        if cycles > 0 && min(depths[previous..]) >= old_base {
+          return simulate(
+            count + cycles * period,
+            jet,
+            chamber,
+            cycles * (height - old_height),
+          )
+        }
+      }
+      seen = assoc(key, [count, height, base], seen)
     }
-
-    seen = seen |> assoc(key, [drops, height]);
-
-    nil
+    let [next, settled, lowest] = drop(jets, jet, chamber, shapes[shape])
+    depths = push(lowest, depths)
+    simulate(count + 1, next, settled, skipped)
   }
+  simulate(0, 0, [127], 0)
 }
 
-part_one: {
-  let rocks = parse_rocks(rock_shapes)
-  let jets = parse_jet_pattern(input);
+part_one: height_after(2022, input)
 
-  iterate(drop_rock, [jets, rocks, {}])
-    |> get(2022)
-    |> |[_, _, chamber]| {
-      chamber
-    }
-    |> chamber_height
-}
-
-part_two: {
-  let rocks = parse_rocks(rock_shapes)
-  let jets = parse_jet_pattern(input)
-
-  let cycle_state = iterate(drop_rock, [jets, rocks, {}])
-    |> filter_map(cycle_detector())
-    |> first
-
-  let [[drops, height], [previous_drops, previous_height]] = cycle_state
-
-  let height_offset = height - previous_height
-  let drop_offset = drops - previous_drops
-  let remaining_drops = 1_000_000_000_000 - previous_drops
-  let cycles = remaining_drops / drop_offset
-  let drops_after_cycles = remaining_drops % drop_offset
-  let complete_cycles_height = previous_height + height_offset * cycles
-
-  let partial_cycle_height = iterate(drop_rock, [jets, rocks, {}])
-    |> get(previous_drops + drops_after_cycles)
-    |> |[_, _, chamber]| {
-      chamber
-    }
-    |> chamber_height;
-
-  complete_cycles_height + partial_cycle_height - previous_height
-}
+part_two: height_after(1_000_000_000_000, input)
 
 test: {
   input: ">>><<><>><<<>><>>><<<>>><<<><<<>><>><<>>"
@@ -141,7 +75,7 @@ test: {
 
 @slow
 test: {
-  input: read("aoc://2022/17")
+  input: read("aoc2022_day17.input")
   part_one: 3135
   part_two: 1569054441243
 }

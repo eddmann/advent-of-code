@@ -1,61 +1,51 @@
-input: read("aoc://2022/13")
+// Advent of Code 2022, Day 13
+input: read("aoc2022_day13.input")
 
-let parse_packet = |str| {
-  let tokens = regex_match_all("\\[|\\]|\\d+", str);
+let packet = |line| {
+  let tokens = regex_match_all("\\[|\\]|\\d+", line)
 
-  let parse = |idx| match tokens[idx] {
-    "[" {
-      let parse_items = |i, items| match tokens[i] {
-        "]" { [items, i + 1] }
-        _ {
-          let [val, next] = parse(i);
-          parse_items(next, push(val, items))
-        }
-      };
-      parse_items(idx + 1, [])
+  // Both parsers return a value and the index of the next unread token.
+  let parse = |i| match tokens[i] {
+    "[" { items(i + 1, []) }
+    number { [int(number), i + 1] }
+  }
+
+  let items = |i, values| {
+    if tokens[i] == "]" { return [values, i + 1] }
+    let [value, next] = parse(i)
+    items(next, push(value, values))
+  }
+
+  first(parse(0))
+}
+
+let packets = lines >> filter(_ != "") >> map(packet)
+
+let compare = |left, right| match [left, right] {
+  [Integer(a), Integer(b)] { a - b }
+  [Integer(a), _] { compare([a], right) }
+  [_, Integer(b)] { compare(left, [b]) }
+  [List(a), List(b)] {
+    let difference = |[x, y]| {
+      let order = compare(x, y)
+      if order != 0 { order }
     }
-    n { [int(n), idx + 1] }
-  };
-
-  parse(0)[0]
-};
-
-let parse_packets = lines >> filter(_ != "") >> map(parse_packet)
-
-let cmp = |a, b| if a == b { nil } else { a > b }
-
-let compare = |l, r| match [type(l), type(r)] {
-  ["List", "Integer"] { compare(l, [r]) }
-  ["Integer", "List"] { compare([l], r) }
-  ["Integer", "Integer"] { l `cmp` r }
-  ["List", "List"] {
-    let check = zip(l, r)
-      |> map(|[a, b]| compare(a, b))
-      |> find(_ != nil);
-
-    if check != nil { check } else { size(l) `cmp` size(r) }
+    find_map(difference, zip(a, b)) ?? (size(a) - size(b))
   }
 }
 
 part_one: {
-  let packet_pairs = parse_packets(input) |> chunk(2);
-
-  zip(1.., packet_pairs)
-    |> filter(|[idx, [l, r]]| !compare(l, r))
-    |> map(|[idx]| idx)
+  let pairs = packets(input) |> chunk(2)
+  zip(1.., pairs)
+    |> filter_map |[index, [left, right]]| if compare(left, right) < 0 { index }
     |> sum
 }
 
 part_two: {
-  let divider_packets = [[[2]], [[6]]]
-  let all_packets = parse_packets(input) + divider_packets;
-
-  all_packets
-    |> sort(compare)
-    |> zip(1.., _)
-    |> filter(|[idx, packet]| divider_packets `includes?` packet)
-    |> map(|[idx]| idx)
-    |> reduce(*)
+  let entries = packets(input)
+  // A stable sort places each appended divider after all its equals.
+  let rank = |divider| count(|entry| compare(entry, divider) <= 0, entries)
+  (rank([[2]]) + 1) * (rank([[6]]) + 2)
 }
 
 test: {
@@ -88,7 +78,13 @@ test: {
 }
 
 test: {
-  input: read("aoc://2022/13")
+  input: "[[2]]\n[[6]]"
+  part_one: 1
+  part_two: 8
+}
+
+test: {
+  input: read("aoc2022_day13.input")
   part_one: 5503
   part_two: 20952
 }

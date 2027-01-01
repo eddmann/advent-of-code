@@ -1,13 +1,21 @@
-input: read("aoc://2022/6")
+input: read("aoc2022_day06.input")
 
-let is_marker? = |sequence| size(sequence) == size(set(sequence))
-
-part_one: {
-  4.. |> find(|position| is_marker?(input[position - 4..position]))
+let marker = |width, signal| {
+  0..size(signal)
+    |> find_map |start| {
+      let end = start + width
+      if size(set(signal[start..end])) == width { end }
+    }
 }
 
-part_two: {
-  14.. |> find(|position| is_marker?(input[position - 14..position]))
+part_one: marker(4, input)
+
+part_two: marker(14, input)
+
+test: {
+  input: "aaaa"
+  part_one: nil
+  part_two: nil
 }
 
 test: {
@@ -56,7 +64,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2022/6")
+  input: read("aoc2022_day06.input")
   part_one: 1848
   part_two: 2308
 }

@@ -1,15 +1,17 @@
-input: read("aoc://2022/10")
+input: read("aoc2022_day10.input")
 
-let signal = lines
-  >> flat_map |op| {
-    let [_, v] = split(" ", op);
+let signal =
+  lines
+    >> flat_map |op| {
+      let [_, v] = split(" ", op)
 
-    if v { [0, int(v)] } else { [0] }
-  }
-  >> scan(1, +)
+      if v { [0, int(v)] } else { [0] }
+    }
+    >> scan(1, +)
+    >> get(0..-1)
 
 part_one: {
-  let cycles = signal(input);
+  let cycles = signal(input)
 
   range(20, 220, 40)
     |> map(|cycle| cycle * cycles[cycle - 1])
@@ -17,16 +19,17 @@ part_one: {
 }
 
 part_two: {
-  zip(0.., signal(input)) |> fold("") |crt, [position, signal]| {
-    let line_position = position % 40
-    let new_line = if line_position == 0 { "\n" } else { "" };
+  zip(0.., signal(input))
+    |> fold("") |crt, [position, signal]| {
+      let line_position = position % 40
+      let new_line = if line_position == 0 { "\n" } else { "" }
 
-    if map(signal + _, -1..=1) `includes?` line_position {
-      crt + new_line + "#"
-    } else {
-      crt + new_line + " "
+      if abs(signal - line_position) <= 1 {
+        crt + new_line + "#"
+      } else {
+        crt + new_line + " "
+      }
     }
-  }
 }
 
 test: {
@@ -180,6 +183,6 @@ noop"
 }
 
 test: {
-  input: read("aoc://2022/10")
+  input: read("aoc2022_day10.input")
   part_one: 15260
 }

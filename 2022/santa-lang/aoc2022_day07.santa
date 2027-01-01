@@ -1,29 +1,33 @@
-input: read("aoc://2022/7")
+input: read("aoc2022_day07.input")
 
-let prefixes = fold_s([[], []]) |[prefixes, prefix], key| {
-  [prefixes + [[..prefix, key]], [..prefix, key]]
-}
+let prefixes = scan([], |path, dir| push(dir, path)) >> rest
 
 let parse_commands = lines >> map(split(" "))
 
-let calc_directory_sizes = fold_s([#{}, []]) |[dirs, cwd], cmd| {
-  match cmd {
-    ["$", "cd", ".."] { [dirs, cwd[0..size(cwd) - 1]] }
-    ["$", "cd", dir] { [dirs, cwd |> push(dir)] }
-    [file_size, _] if int(file_size) > 0 { [
-      prefixes(cwd) |> fold(dirs) |dirs, prefix| {
-        dirs |> update_d(prefix, 0, |total| total + int(file_size))
-      },
-      cwd
-    ] }
-    _ { [dirs, cwd] }
+let calc_directory_sizes =
+  fold([#{}, []]) |[dirs, cwd], cmd| {
+    match cmd {
+      ["$", "cd", "/"] { [dirs, ["/"]] }
+      ["$", "cd", ".."] { [dirs, cwd[0..-1]] }
+      ["$", "cd", dir] { [dirs, cwd |> push(dir)] }
+      [file_size, _] if (int(file_size) ?? 0) > 0 {
+        [
+          prefixes(cwd)
+            |> fold(dirs) |dirs, prefix| {
+              dirs |> update(prefix, |total| (total ?? 0) + int(file_size))
+            },
+          cwd,
+        ]
+      }
+      _ { [dirs, cwd] }
+    }
   }
-}
+    >> first
 
 part_one: {
   parse_commands(input)
     |> calc_directory_sizes
-    |> filter(_ < 100_000)
+    |> filter(_ <= 100_000)
     |> sum
 }
 
@@ -32,11 +36,9 @@ part_two: {
 
   let disk_size = 70_000_000
   let update_size = 30_000_000
-  let required_space = update_size - (disk_size - dirs[["/"]]);
+  let required_space = update_size - (disk_size - dirs[["/"]])
 
-  dirs
-    |> filter(_ > required_space)
-    |> min
+  dirs |> filter(_ >= required_space) |> min
 }
 
 test: {
@@ -68,7 +70,7 @@ $ ls
 }
 
 test: {
-  input: read("aoc://2022/7")
+  input: read("aoc2022_day07.input")
   part_one: 1501149
   part_two: 10096985
 }

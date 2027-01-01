@@ -1,4 +1,4 @@
-input: read("aoc://2022/23")
+input: read("aoc2022_day23.input")
 
 let parse_elves = |input| {
   zip(0.., lines(input))
@@ -11,7 +11,7 @@ let parse_elves = |input| {
 }
 
 let neighbours = |[y, x]| {
-  {
+  #[
     [y - 1, x - 1],
     [y - 1, x],
     [y - 1, x + 1],
@@ -19,29 +19,28 @@ let neighbours = |[y, x]| {
     [y, x + 1],
     [y + 1, x - 1],
     [y + 1, x],
-    [y + 1, x + 1]
-  }
+    [y + 1, x + 1],
+  ]
 }
 
 let possible_move = |elves, round, elf| {
-  if all?(elves `excludes?` _, neighbours(elf)) {
-    return nil
-  }
+  if all?(elves `excludes?` _, neighbours(elf)) { return nil }
 
   let [y, x] = elf
 
-  let clear_direction = 0..4
-    |> map(|idx| "NSWE"[(round + idx) % 4])
-    |> find |direction| {
-      let adjacent_neighbours = match direction {
-        "N" { {[y - 1, x - 1], [y - 1, x], [y - 1, x + 1]} }
-        "S" { {[y + 1, x - 1], [y + 1, x], [y + 1, x + 1]} }
-        "E" { {[y - 1, x + 1], [y, x + 1], [y + 1, x + 1]} }
-        "W" { {[y - 1, x - 1], [y, x - 1], [y + 1, x - 1]} }
-      };
+  let clear_direction =
+    0..4
+      |> map(|idx| "NSWE"[(round + idx) % 4])
+      |> find |direction| {
+        let adjacent_neighbours = match direction {
+          "N" { #[[y - 1, x - 1], [y - 1, x], [y - 1, x + 1]] }
+          "S" { #[[y + 1, x - 1], [y + 1, x], [y + 1, x + 1]] }
+          "E" { #[[y - 1, x + 1], [y, x + 1], [y + 1, x + 1]] }
+          "W" { #[[y - 1, x - 1], [y, x - 1], [y + 1, x - 1]] }
+        }
 
-      all?(elves `excludes?` _, adjacent_neighbours)
-    };
+        all?(elves `excludes?` _, adjacent_neighbours)
+      }
 
   match clear_direction {
     "N" { [y - 1, x] }
@@ -51,37 +50,131 @@ let possible_move = |elves, round, elf| {
   }
 }
 
-let move = memoize |[elves, round]| {
-  let possible_moves = elves
-    |> list
-    |> map(|elf| [elf, possible_move(elves, round, elf)])
-    |> dict
+let move = |[elves, round]| {
+  let possible_moves =
+    elves
+      |> list
+      |> filter_map(
+        |elf| { if let target = possible_move(elves, round, elf) { [elf, target] } },
+      )
+      |> dict
 
-  let positions = possible_moves |> fold(#{}, |freq, pos| update_d(pos, 0, _ + 1, freq))
+  let positions =
+    possible_moves
+      |> fold(#{}, |freq, pos| update(pos, |n| (n ?? 0) + 1, freq))
   let moved_elves = possible_moves |> filter(|pos| positions[pos] == 1)
 
-  let from = keys(moved_elves)
-  let to = values(moved_elves);
+  let from = keys(moved_elves) |> set
+  let to = values(moved_elves) |> set
 
   [elves - from + to, round + 1]
 }
 
-part_one: {
-  let moved_elves = iterate(move, [parse_elves(input), 0])
-    |> get(10)
-    |> |[elves]| list(elves)
+// Each bit is one occupied square. Low bits are north and west.
+// Grow the board only when elves actually reach its border.
+let shift = |mask, distance| {
+  if distance < 0 {
+    bit_shift_right(mask, -distance)
+  } else {
+    bit_shift_left(mask, distance)
+  }
+}
 
-  let [[ly, hy], [lx, hx]] = zip(..moved_elves) |> map(|coord| [min(coord), max(coord)]);
+let run = |rows, columns, margin| {
+  let width = columns + 2 * (margin + 2)
+  let padding = margin + 2
+  let packed = reverse(rows) |> fold(0, |b, row| bit_shift_left(b, width) + row)
+  let initial = shift(packed, padding + padding * width)
+
+  let height = size(rows) + 2 * padding
+  let full = bit_shift_left(1, width) - 1
+  let ends = 1 + bit_shift_left(1, width - 1)
+  let border =
+    0..height
+      |> fold(0) |mask, i| {
+        let row = if i == 0 || i == height - 1 { full } else { ends }
+        bit_shift_left(mask, width) + row
+      }
+
+  let step = |elves, t| {
+    if bit_and(elves, border) != 0 { return nil }
+
+    let north = shift(elves, width)
+    let south = shift(elves, -width)
+    let west = shift(elves, 1)
+    let east = shift(elves, -1)
+    let sides = bit_or(west, east)
+    let upper = shift(sides, width)
+    let lower = shift(sides, -width)
+    let vertical = bit_or(north, south)
+    let active = bit_and(elves, bit_or(bit_or(vertical, sides), bit_or(upper, lower)))
+    let blocked = [
+      bit_or(north, upper),
+      bit_or(south, lower),
+      bit_or(west, shift(vertical, 1)),
+      bit_or(east, shift(vertical, -1)),
+    ]
+    let dirs = [-width, width, -1, 1]
+    let mut waiting = active
+    let mut proposals = []
+    let mut targets = 0
+    let mut conflicts = 0
+
+    0..4
+      |> each |i| {
+        let d = (t + i) % 4
+        let move = bit_and(waiting, bit_not(blocked[d]))
+        let dest = shift(move, dirs[d])
+        waiting = bit_xor(waiting, move)
+        conflicts = bit_or(conflicts, bit_and(targets, dest))
+        targets = bit_or(targets, dest)
+        proposals = push([dest, dirs[d]], proposals)
+      }
+
+    let accepted = bit_xor(targets, conflicts)
+    if accepted == 0 { return t + 1 }
+    let vacated =
+      proposals
+        |> fold(
+          0,
+          |out, [dest, delta]| { bit_or(out, shift(bit_and(dest, accepted), -delta)) },
+        )
+    step(bit_or(bit_xor(elves, vacated), accepted), t + 1)
+  }
+
+  step(initial, 0)
+}
+
+part_one: {
+  let moved_elves =
+    iterate(move, [parse_elves(input), 0])
+      |> get(10)
+      |> |[elves]| list(elves)
+
+  let [[ly, hy], [lx, hx]] = zip(..moved_elves) |> map(|coord| [min(coord), max(coord)])
 
   (hx - lx + 1) * (hy - ly + 1) - size(moved_elves)
 }
 
 part_two: {
-  let initial_state = [parse_elves(input), 0];
+  let grid = lines(input)
+  let rows =
+    grid
+      |> map |row| {
+        fold(0, |bits, ch| 2 * bits + if ch == "#" { 1 } else { 0 }, reverse(row))
+      }
+  let first_margin = 32
+  let solve = |n| {
+    let result = run(rows, size(first(grid)), n)
+    if result == nil { solve(n * 2) } else { result }
+  }
+  solve(first_margin)
+}
 
-  zip(iterate(move, initial_state), iterate(move, initial_state) |> skip(1))
-    |> find(|[[previous_elves], [current_elves]]| previous_elves == current_elves)
-    |> |[_, [_, round]]| round
+test: {
+  input: "#"
+  part_one: 0
+  part_two: 1
 }
 
 test: {
@@ -99,7 +192,7 @@ test: {
 
 @slow
 test: {
-  input: read("aoc://2022/23")
+  input: read("aoc2022_day23.input")
   part_one: 4218
   part_two: 976
 }

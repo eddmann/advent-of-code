@@ -1,93 +1,113 @@
-input: read("aoc://2022/24")
+input: read("aoc2022_day24.input")
 
 let gcd = |a, b| if b == 0 { a } else { gcd(b, a % b) }
 
-let lcm = |..n| fold(1, |a, b| a / gcd(a, b) * b, n)
+// Track a whole row of possible positions at once. Bit zero is the west edge.
+let valley = |input| {
+  let rows = lines(input)
+  let height = size(rows) - 2
+  let width = size(first(rows)) - 2
+  let doors = |row|
+    zip(0.., row)
+      |> find(|[_, cell]| cell == ".")
+      |> first
+  let gate = |row| bit_shift_left(1, doors(row) - 1)
+  let interior = rows[1..height + 1] |> map(|row| row[1..width + 1])
+  let masks = |storm|
+    interior
+      |> map |row| {
+        reverse(row) |> fold(0, |bits, cell| bits * 2 + int(cell == storm))
+      }
+  let right = masks(">")
+  let left = masks("<")
+  let up = masks("^")
+  let down = masks("v")
+  let full = bit_shift_left(1, width) - 1
+  let rotate_row = |bits, shift|
+    bit_and(full, bit_shift_left(bits, shift)) + bit_shift_right(bits, width - shift)
 
-let parse_valley = |input| {
-  let valley = lines(input)
-  let by = size(valley)
-  let bx = size(valley[0]);
-
-  [valley, [by, bx], [0, 1], [by - 1, bx - 2]]
-}
-
-let parse_blizzards = |valley| {
-  zip(0.., valley)
-    |> flat_map |[y, row]| {
-      zip(0.., row)
-        |> filter(|[_, pos]| ["^", "v", "<", ">"] `includes?` pos)
-        |> map(|[x, dir]| [y, x, dir])
-    }
-    |> set
-}
-
-let directions = #{">": [0, 1], "v": [1, 0], "<": [0, -1], "^": [-1, 0]}
-
-let next_blizzards = |[by, bx], blizzards| {
-  blizzards |> fold({}) |blizzards, blizzard| {
-    let [y, x, direction] = blizzard
-    let [dy, dx] = directions[direction]
-    let mut [ny, nx] = [y + dy, x + dx]
-
-    if ny == 0 { ny = by - 2 }
-    if ny == by - 1 { ny = 1 }
-    if nx == 0 { nx = bx - 2 }
-    if nx == bx - 1 { nx = 1 };
-
-    blizzards + {[ny, nx, direction]}
+  // The two axes repeat independently. Don't build a set of storms for every minute.
+  let horizontal = memoize |phase| {
+    zip(left, right)
+      |> map(|[l, r]| bit_or(rotate_row(l, width - phase), rotate_row(r, phase)))
+      |> list
   }
-}
-
-let blizzard_cycle = memoize |[by, bx], valley| {
-  let initial_blizzards = parse_blizzards(valley);
-
-  iterate(next_blizzards([by, bx]), initial_blizzards) |> take(lcm(by - 2, bx - 2))
-}
-
-let travel = |blizzards, [by, bx], start, end, initial_time| {
-  let is_no_blizzard = |[time, [y, x]]| {
-    [[y, x, "<"], [y, x, ">"], [y, x, "^"], [y, x, "v"]]
-      |> all?(blizzards[time % size(blizzards)] `excludes?` _)
+  let open_rows = |minute| {
+    let wind = horizontal(minute % width)
+    let phase = minute % height
+    0..height
+      |> map |y| {
+        let vertical = bit_or(
+          up[(y + phase) % height],
+          down[(y + height - phase) % height],
+        )
+        full - bit_or(wind[y], vertical)
+      }
+      |> list
   }
+  let period = width / gcd(width, height) * height
+  let start = gate(first(rows))
+  let end = gate(last(rows))
 
-  let in_bounds? = |[y, x]| start == [y, x] || end == [y, x] || (y > 0 && y < by - 1 && x > 0 && x < bx - 1)
+  let travel = |returning, time| {
+    let top = if returning { 0 } else { start }
+    let bottom = if returning { end } else { 0 }
+    let initial = [0] * height
+    let mut previous_cycle = initial
+    time + 1..
+      |> fold(initial) |positions, minute| {
+        // Moving out through the far door takes one more minute.
+        let arrived = if returning {
+          bit_and(first(positions), start)
+        } else {
+          bit_and(last(positions), end)
+        }
+        if arrived != 0 { break minute }
 
-  let recur = |queue, seen| {
-    let [time, position] = first(queue)
-
-    if position == end {
-      return time
-    }
-
-    let next_positions = [[0, 1], [0, -1], [-1, 0], [1, 0], [0, 0]]
-      |> map(position `vec_add` _)
-      |> filter(in_bounds?)
-      |> map(|bounded_position| [time + 1, bounded_position])
-      |> filter(|next_position| seen `excludes?` next_position)
-      |> filter(is_no_blizzard);
-
-    recur(rest(queue) + next_positions, seen + next_positions)
-  };
-
-  recur([[initial_time, start]], {})
+        let open = open_rows(minute)
+        let padded = [top, ..positions, bottom]
+        let next =
+          0..height
+            |> map |y| {
+              let here = positions[y]
+              let sideways = bit_or(here * 2, bit_shift_right(here, 1))
+              let vertical = bit_or(padded[y], padded[y + 2])
+              bit_and(open[y], bit_or(here, bit_or(sideways, vertical)))
+            }
+            |> list
+        if (minute - time) % period == 0 {
+          if next == previous_cycle { break nil }
+          previous_cycle = next
+        }
+        next
+      }
+  }
+  travel
 }
 
-part_one: {
-  let [valley, boundary, start, end] = parse_valley(input)
-  let blizzards = blizzard_cycle(boundary, valley);
-
-  travel(blizzards, boundary, start, end, 0)
-}
+part_one: valley(input)(false, 0)
 
 part_two: {
-  let [valley, boundary, start, end] = parse_valley(input)
-  let blizzards = blizzard_cycle(boundary, valley)
-  let trip = travel(blizzards, boundary);
+  let trip = valley(input)
+  if let there = trip(false, 0) {
+    if let back = trip(true, there) { trip(false, back) }
+  }
+}
 
-  trip(start, end, 0)
-    |> trip(end, start)
-    |> trip(start, end)
+test: {
+  input: "##.#
+#..#
+#.##"
+  part_one: 3
+  part_two: 9
+}
+
+test: {
+  input: "#.#
+#v#
+#.#"
+  part_one: nil
+  part_two: nil
 }
 
 test: {
@@ -104,7 +124,7 @@ test: {
 
 @slow
 test: {
-  input: read("aoc://2022/24")
+  input: read("aoc2022_day24.input")
   part_one: 245
   part_two: 798
 }

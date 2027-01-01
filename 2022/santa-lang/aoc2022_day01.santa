@@ -1,17 +1,15 @@
-input: read("aoc://2022/1")
+// Advent of Code 2022, Day 1
+input: read("aoc2022_day01.input")
 
-let parse_inventories = split("\n\n") >> map(ints >> sum)
+let calories = split("\n\n") >> map(ints >> sum)
 
-part_one: {
-  parse_inventories(input) |> max
-}
+part_one: calories(input) |> max
 
-part_two: {
-  parse_inventories(input)
-    |> sort(<)
+part_two:
+  calories(input)
+    |> sort(>)
     |> take(3)
     |> sum
-}
 
 test: {
   input: "1000
@@ -33,7 +31,13 @@ test: {
 }
 
 test: {
-  input: read("aoc://2022/1")
+  input: "1\n\n4\n\n2\n\n3"
+  part_one: 4
+  part_two: 9
+}
+
+test: {
+  input: read("aoc2022_day01.input")
   part_one: 71300
   part_two: 209691
 }

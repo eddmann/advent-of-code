@@ -1,75 +1,40 @@
-input: read("aoc://2022/9")
+input: read("aoc2022_day09.input")
 
-let parse_motions = lines
-  >> flat_map |motion| {
-    let [direction, step] = split(" ", motion);
+let parse_motions =
+  lines
+    >> seq
+    >> flat_map |motion| {
+      let [direction, step] = split(" ", motion)
 
-    repeat(direction) |> take(int(step))
-  }
+      repeat(direction) |> limit(int(step))
+    }
 
 let directions = #{"U": [-1, 0], "D": [1, 0], "L": [0, -1], "R": [0, 1]}
 
-let adjacent? = |[hy, hx], [ty, tx]| abs(hy - ty) <= 1 && abs(hx - tx) <= 1
-
-let next_tail_point = |head, tail| {
-  if adjacent?(head, tail) {
-    return tail
-  }
-
-  let [hy, hx] = head
-  let [ty, tx] = tail
-
-  if hy == ty {
-    // horizontal
-    return [ty, if hx > tx { tx + 1 } else { tx - 1 }]
-  }
-
-  if hx == tx {
-    // vertical
-    return [if hy > ty { ty + 1 } else { ty - 1 }, tx]
-  }
-
-  if hy < ty && hx > tx {
-    // down-right
-    return [ty - 1, tx + 1]
-  }
-
-  if hy < ty && hx < tx {
-    // down-left
-    return [ty - 1, tx - 1]
-  }
-
-  if hy > ty && hx > tx {
-    // top-right
-    return [ty + 1, tx + 1]
-  }
-
-  return [ty + 1, tx - 1] // top-left
+let next_tail_point = |[hy, hx], [ty, tx]| {
+  let dy = hy - ty
+  let dx = hx - tx
+  if max(abs(dy), abs(dx)) <= 1 { [ty, tx] } else { [ty + signum(dy), tx + signum(dx)] }
 }
 
 let take_step = |knots, direction| {
-  knots[1..] |> fold([knots[0] `vec_add` direction]) |knots, knot| {
-    knots + [next_tail_point(knots[-1], knot)]
+  knots[1..]
+    |> fold([knots[0] `vec_add` direction]) |knots, knot| {
+      push(next_tail_point(knots[-1], knot), knots)
+    }
+}
+
+let tail_visits = |total_knots|
+  fold([#[[0, 0]], [[0, 0]] * total_knots]) |[visits, knots], direction| {
+    let next_knots = knots `take_step` directions[direction]
+
+    [visits + #[next_knots[-1]], next_knots]
   }
-}
+    >> first
 
-let tail_visits = |total_knots| fold_s([{}, [[0, 0]] * total_knots]) |[visits, knots], direction| {
-  let next_knots = knots `take_step` directions[direction];
+part_one: parse_motions(input) |> tail_visits(2) |> size
 
-  [visits + {next_knots[-1]}, next_knots]
-}
-
-part_one: {
-  parse_motions(input)
-    |> tail_visits(2)
-    |> size
-}
-
-part_two: {
-  parse_motions(input)
-    |> tail_visits(10)
-    |> size
-}
+part_two: parse_motions(input) |> tail_visits(10) |> size
 
 test: {
   input: "R 4
@@ -97,7 +62,7 @@ U 20"
 }
 
 test: {
-  input: read("aoc://2022/9")
+  input: read("aoc2022_day09.input")
   part_one: 5907
   part_two: 2303
 }

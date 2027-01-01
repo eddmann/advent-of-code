@@ -1,71 +1,52 @@
-input: read("aoc://2022/8")
+// Advent of Code 2022, Day 8
+input: read("aoc2022_day08.input")
 
-let parse_grid = |input| {
-  zip(0.., lines(input))
-    |> flat_map |[y, row]| {
-      zip(0.., row) |> map(|[x, tree_height]| [[y, x], int(tree_height)])
-    }
-    |> dict
-}
+let forest = lines >> map(map(int))
 
-let grid_directions = |grid| {
-  let [ys, xs] = zip(..keys(grid))
-  let [ly, hy] = [min(ys), max(ys)]
-  let [lx, hx] = [min(xs), max(xs)];
-
-  |[y, x]| {
-    let not_self = _ != [y, x];
-
-    // up, down, left, right
-
+// Look outwards from the tree. Each view starts at the nearest neighbour.
+let views = |rows| {
+  let columns = zip(..rows)
+  let look = |[y, x]| {
+    let row = rows[y]
+    let column = columns[x]
     [
-      max(y - 1, ly)..=lx
-        |> map(|dy| [dy, x])
-        |> filter(not_self),
-      min(y + 1, hy)..=hy
-        |> map(|dy| [dy, x])
-        |> filter(not_self),
-      max(x - 1, lx)..=lx
-        |> map(|dx| [y, dx])
-        |> filter(not_self),
-      min(x + 1, hx)..=hx
-        |> map(|dx| [y, dx])
-        |> filter(not_self)
+      reverse(row[0..x]),
+      row[x + 1..],
+      reverse(column[0..y]),
+      column[y + 1..],
     ]
   }
+
+  let positions = 0..size(rows) |> flat_map |y| { 0..size(columns) |> map(|x| [y, x]) }
+
+  positions |> map(|[y, x]| [rows[y][x], look([y, x])])
 }
 
-part_one: {
-  let grid = parse_grid(input)
-  let directions = grid_directions(grid);
-
-  grid |> count |tree_height, position| {
-    directions(position) |> any?(all?(|viewpoint| grid[viewpoint] < tree_height))
-  }
+let visible? = |[height, directions]| {
+  let clear? = all?(_ < height)
+  any?(clear?, directions)
 }
 
-part_two: {
-  let grid = parse_grid(input)
-  let directions = grid_directions(grid)
-
-  let scenic_score = |tree_height, direction| {
-    direction |> fold(0) |score, viewpoint| {
-      if grid[viewpoint] < tree_height {
-        score + 1
-      } else {
-        break score + 1
-      }
+let distance = |height, trees| {
+  // The first tree to block the view still counts.
+  trees
+    |> fold(0) |steps, tree| {
+      if tree >= height { break steps + 1 }
+      steps + 1
     }
-  };
+}
 
-  grid
-    |> map |tree_height, position| {
-      directions(position) |> fold(1) |score, direction| {
-        score * scenic_score(tree_height, direction)
-      }
-    }
+let scenic_score = |[height, directions]| {
+  directions |> map(distance(height)) |> reduce(*)
+}
+
+part_one: forest(input) |> views |> count(visible?)
+
+part_two:
+  forest(input)
+    |> views
+    |> map(scenic_score)
     |> max
-}
 
 test: {
   input: "30373
@@ -78,7 +59,13 @@ test: {
 }
 
 test: {
-  input: read("aoc://2022/8")
+  input: "222\n222\n222"
+  part_one: 8
+  part_two: 1
+}
+
+test: {
+  input: read("aoc2022_day08.input")
   part_one: 1719
   part_two: 590824
 }

@@ -1,16 +1,13 @@
-input: read("aoc://2022/4")
+input: read("aoc2022_day04.input")
 
-let parse_assignments = lines >> map(split(",") >> map(split("-") >> map(int)))
+let assignments = lines >> map(split(",") >> map(split("-") >> map(int)))
 
-part_one: {
-  parse_assignments(input) |> count |[[x1, y1], [x2, y2]]| {
-    x1 <= x2 && y1 >= y2 || (x2 <= x1 && y2 >= y1)
-  }
-}
+let contained? = |[[a, b], [c, d]]| (a <= c && d <= b) || (c <= a && b <= d)
+let overlap? = |[[a, b], [c, d]]| max(a, c) <= min(b, d)
 
-part_two: {
-  parse_assignments(input) |> count(|[[x1, y1], [x2, y2]]| max(x1, x2) <= min(y1, y2))
-}
+part_one: assignments(input) |> count(contained?)
+
+part_two: assignments(input) |> count(overlap?)
 
 test: {
   input: "2-4,6-8
@@ -24,7 +21,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2022/4")
+  input: read("aoc2022_day04.input")
   part_one: 413
   part_two: 806
 }
