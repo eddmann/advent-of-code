@@ -1,15 +1,18 @@
-IMAGE = ghcr.io/eddmann/santa-lang-cli:latest
-DOCKER = docker run --rm -v $(PWD):/aoc
+SANTA ?= santa
+PROGRAMS := $(wildcard *.santa)
 
-.PHONY: test
-test:
-	@docker pull -q $(IMAGE)
-	@EXIT_CODE=0; \
-	for s in *.santa; do \
-		printf '\n┌──────────────────────────────────────┐\n│  %-35s │\n└──────────────────────────────────────┘\n\n' "$$s"; \
-		$(DOCKER) $(IMAGE) --test /aoc/$$s; \
-		if [ "$$?" != "0" ]; then \
-			EXIT_CODE=1; \
-		fi; \
-	done; \
-	exit $$EXIT_CODE
+.PHONY: test test-slow fmt check
+
+test-slow: SANTA_FLAGS = -s
+test test-slow:
+	@set -e; test -n "$(PROGRAMS)"; \
+	for program in $(PROGRAMS); do \
+		printf '\n%s\n' "$$program"; \
+		"$(SANTA)" -t $(SANTA_FLAGS) "$$program"; \
+	done
+
+fmt:
+	"$(SANTA)" fmt --check .
+
+check:
+	"$(SANTA)" check $(PROGRAMS)

@@ -1,38 +1,28 @@
-input: read("aoc://2025/3")
+input: read("aoc2025_day03.input")
 
-let parse_banks = lines >> map(split("") >> map(int))
+let banks = lines >> map(split("") >> map(int))
 
-let max_k_joltage = |bank, k| {
-  let n = size(bank);
-
-  // Greedy: for each position, pick largest digit that leaves enough remaining
-
+let joltage = |k, bank| {
+  // Take the earliest maximum that still leaves room for the remaining digits.
   0..k
-    |> fold([[], 0]) |[digits, start], pos| {
-      let end = n - k + pos
-      // Find index of max digit in bank[start..=end]
-      let best_idx = start..=end |> fold(start) |best, i| {
-        if bank[i] > bank[best] { i } else { best }
-      };
-
-      [digits + [bank[best_idx]], best_idx + 1]
+    |> fold([0, 0]) |[value, start], i| {
+      let end = size(bank) - k + i
+      let best =
+        start..=end
+          |> fold(start, |best, j| if bank[j] > bank[best] { j } else { best })
+      [10 * value + bank[best], best + 1]
     }
     |> first
-    |> fold(0, |acc, d| acc * 10 + d)
 }
 
-part_one: {
-  input
-    |> parse_banks
-    |> map(max_k_joltage(_, 2))
-    |> sum
-}
+part_one: banks(input) |> map(joltage(2)) |> sum
 
-part_two: {
-  input
-    |> parse_banks
-    |> map(max_k_joltage(_, 12))
-    |> sum
+part_two: banks(input) |> map(joltage(12)) |> sum
+
+test: {
+  input: "998765432111"
+  part_one: 99
+  part_two: 998765432111
 }
 
 test: {
@@ -45,7 +35,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2025/3")
+  input: read("aoc2025_day03.input")
   part_one: 17281
   part_two: 171388730430281
 }
