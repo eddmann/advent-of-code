@@ -1,41 +1,39 @@
-input: read("aoc://2023/1")
+input: read("aoc2023_day01.input")
 
-part_one: {
-  let calibrate = |value| {
-    let digits = regex_match_all("\\d", value)
-    int(digits[0] + digits[-1])
-  }
+let words = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+let digits = zip(words, 1..) |> dict
+let value = |token| digits[token] ?? int(token)
+let pattern = |names| "([0-9]|" + join("|", names) + ")"
 
-  input
-    |> lines
-    |> map(calibrate)
-    |> sum
+// Read from both ends so two names can share a letter, as in "twone".
+let first_token = regex_match(pattern(words)) >> first
+
+let last_token =
+  reverse
+    >> regex_match(pattern(map(reverse, words)))
+    >> first
+    >> reverse
+
+let numeric = |line| {
+  let numbers = regex_match_all("[0-9]", line)
+  int(first(numbers) + last(numbers))
 }
 
-part_two: {
-  let to_digit = |number| match number {
-    "one" { 1 }
-    "two" { 2 }
-    "three" { 3 }
-    "four" { 4 }
-    "five" { 5 }
-    "six" { 6 }
-    "seven" { 7 }
-    "eight" { 8 }
-    "nine" { 9 }
-    _ { int(number) }
-  }
+let spelled = |line| 10 * value(first_token(line)) + value(last_token(line))
 
-  let calibrate = |value| {
-    let start = value |> regex_match("(\\d|one|two|three|four|five|six|seven|eight|nine)") |> first
-    let end = value |> reverse |> regex_match("(\\d|enin|thgie|neves|xis|evif|ruof|eerht|owt|eno)") |> first |> reverse
-    to_digit(start) * 10 + to_digit(end)
-  }
+part_one: lines(input) |> map(numeric) |> sum
 
-  input
-    |> lines
-    |> map(calibrate)
-    |> sum
+part_two: lines(input) |> map(spelled) |> sum
+
+test: {
+  input: "twone"
+  part_two: 21
+}
+
+test: {
+  input: "oneight
+twone"
+  part_two: 39
 }
 
 test: {
@@ -58,7 +56,7 @@ zoneight234
 }
 
 test: {
-  input: read("aoc://2023/1")
+  input: read("aoc2023_day01.input")
   part_one: 55017
   part_two: 53539
 }

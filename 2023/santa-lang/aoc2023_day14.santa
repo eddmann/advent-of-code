@@ -1,61 +1,55 @@
-input: read("aoc://2023/14")
+input: read("aoc2023_day14.input")
 
-let transpose = |xs| zip(..xs) |> map(fold("", +))
+let transpose = |rows| zip(..rows) |> map(join(""))
 
-let vertical_tilt = |direction, dish| {
-  dish
-    |> transpose
-    |> horizontal_tilt(direction)
-    |> transpose
-}
-
-let horizontal_tilt = |direction, dish| {
-  dish |> map |line| {
-    line
-      |> split("#")
-      |> map(list >> sort(direction) >> fold("", +))
-      |> reduce(|a, b| a + "#" + b)
+let tilt = |toward_start| {
+  let pack = memoize |segment| {
+    let count_rocks = count(_ == "O", segment)
+    let rocks = "O" * count_rocks
+    let space = "." * (size(segment) - count_rocks)
+    if toward_start { rocks + space } else { space + rocks }
   }
+
+  // The cubes stay fixed. Pack each gap independently.
+  let row = memoize(split("#") >> map(pack) >> join("#"))
+  map(row)
 }
 
-let cycle = [
-  vertical_tilt(<),
-  horizontal_tilt(<),
-  vertical_tilt(>),
-  horizontal_tilt(>)
-]
+let west = tilt(true)
+let east = tilt(false)
+let north = transpose >> west >> transpose
+let south = transpose >> east >> transpose
+let spin = north >> west >> south >> east
 
-let spin = |dish| cycle |> fold(dish, |dish, tilt| tilt(dish))
-
-let total_load = |dish| {
+let load = |dish| {
   zip(1.., reverse(dish))
-    |> map(|[idx, row]| idx * count(_ == "O", row))
+    |> map(|[weight, row]| weight * count(_ == "O", row))
     |> sum
 }
 
-part_one: {
-  vertical_tilt(<, lines(input))
-    |> total_load
-}
-
-part_two: {
-  let dish = lines(input)
-
-  let mut seen = #{}
-  let position_in_cycle = zip(1.., iterate(spin, dish)) |> find_map(|[idx, dish]| {
-    if seen[dish] {
-      let cycle_start = seen[dish]
-      let cycle_length = idx - cycle_start
-      return cycle_start + (1_000_000_000 - cycle_start) % cycle_length
+// A repeated dish fixes the whole future. Equal loads alone tell us less.
+let load_after = |cycles, initial| {
+  let visit = |dish, turn, seen, history| {
+    if turn == cycles { return load(dish) }
+    if let start = seen[dish] {
+      let period = turn - start
+      return load(history[start + (cycles - start) % period])
     }
 
-    seen = seen |> assoc(dish, idx)
-    return nil
-  })
+    visit(spin(dish), turn + 1, assoc(dish, turn, seen), push(dish, history))
+  }
 
-  0..position_in_cycle
-    |> fold(dish, spin)
-    |> total_load
+  visit(initial, 0, #{}, [])
+}
+
+part_one: lines(input) |> north |> load
+
+part_two: lines(input) |> load_after(1_000_000_000)
+
+test: {
+  input: "O#O"
+  part_one: 2
+  part_two: 2
 }
 
 test: {
@@ -71,4 +65,17 @@ O.#..O.#.#
 #OO..#...."
   part_one: 136
   part_two: 64
+}
+
+test: {
+  input: "O"
+  part_one: 1
+  part_two: 1
+}
+
+@slow
+test: {
+  input: read("aoc2023_day14.input")
+  part_one: 108857
+  part_two: 95273
 }

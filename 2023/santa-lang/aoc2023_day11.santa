@@ -1,46 +1,33 @@
-input: read("aoc://2023/11")
+input: read("aoc2023_day11.input")
 
-let manhattan_distance = |[y1, x1], [y2, x2]| abs(y1 - y2) + abs(x1 - x2)
-
-let parse_galaxies = |input| {
-  zip(0.., input |> lines)
-    |> flat_map(|[y, row]| {
-      zip(0.., row) |> filter_map(|[x, el]| if el == "#" { [y, x ]})
-    })
+// Each gap contributes once for every pair of galaxies on opposite sides.
+let distance = |expansion, axis| {
+  let counts = axis |> map(count(_ == "#"))
+  let total = sum(counts)
+  counts
+    |> fold([0, 0]) |[before, distance], n| {
+      let width = if n == 0 { expansion } else { 1 }
+      let left = before + n
+      [left, distance + left * (total - left) * width]
+    }
+    |> second
 }
 
-let determine_extra_space = |input| {
-  let empty_line = |[coord, line]| if all?(_ == ".", line) { coord }
-  let extra_rows = zip(0.., lines(input)) |> filter_map(empty_line)
-  let extra_cols = zip(0.., zip(..lines(input))) |> filter_map(empty_line);
-
-  [extra_rows, extra_cols]
+let solve = |expansion, input| {
+  let rows = lines(input)
+  distance(expansion, rows) + distance(expansion, zip(..rows))
 }
 
-part_one: {
-  let galaxies = parse_galaxies(input)
-  let [extra_rows, extra_cols] = determine_extra_space(input)
+part_one: solve(2, input)
 
-  combinations(2, galaxies)
-    |> map(|[start, end]| {
-      let total_extra_rows = extra_rows |> count(|y| y >= min(start[0], end[0]) && y <= max(start[0], end[0]))
-      let total_extra_cols = extra_cols |> count(|x| x >= min(start[1], end[1]) && x <= max(start[1], end[1]))
-      manhattan_distance(start, end) + total_extra_rows + total_extra_cols
-    })
-    |> sum
-}
+part_two: solve(1_000_000, input)
 
-part_two: {
-  let galaxies = parse_galaxies(input)
-  let [extra_rows, extra_cols] = determine_extra_space(input)
-
-  combinations(2, galaxies)
-    |> map(|[start, end]| {
-      let total_extra_rows = (extra_rows |> count(|y| y >= min(start[0], end[0]) && y <= max(start[0], end[0]))) * 999_999
-      let total_extra_cols = (extra_cols |> count(|x| x >= min(start[1], end[1]) && x <= max(start[1], end[1]))) * 999_999
-      manhattan_distance(start, end) + total_extra_rows + total_extra_cols
-    })
-    |> sum
+test: {
+  input: "#..
+...
+..#"
+  part_one: 6
+  part_two: 2000002
 }
 
 test: {
@@ -56,4 +43,11 @@ test: {
 #...#....."
   part_one: 374
   part_two: 82000210
+}
+
+@slow
+test: {
+  input: read("aoc2023_day11.input")
+  part_one: 9799681
+  part_two: 513171773355
 }

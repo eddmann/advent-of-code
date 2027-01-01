@@ -1,23 +1,29 @@
-input: read("aoc://2023/6")
+input: read("aoc2023_day06.input")
 
-let parse_races = lines >> map(ints) >> |l| zip(..l)
+let parse_races = lines >> map(ints) >> |rows| zip(..rows)
+let parse_kerned_race = lines >> map(ints >> join("") >> int)
 
-let parse_kerned_race = lines >> map(ints >> fold("", +) >> int)
-
-let count_race_wins = |record_time, record_distance| {
-  0..record_time
-    |> count(|distance| distance * (record_time - distance) > record_distance)
+// Winning holds are symmetric around time / 2. Find the first one.
+let wins = |[time, record]| {
+  let beats_record? = |hold| hold * (time - hold) > record
+  let first_win = |lo, hi| {
+    if lo == hi { return lo }
+    let mid = (lo + hi) / 2
+    if beats_record?(mid) { first_win(lo, mid) } else { first_win(mid + 1, hi) }
+  }
+  let peak = time / 2
+  if beats_record?(peak) { time - 2 * first_win(0, peak) + 1 } else { 0 }
 }
 
-part_one: {
-  parse_races(input)
-    |> map(|[time, distance]| count_race_wins(time, distance))
-    |> reduce(*)
-}
+part_one: parse_races(input) |> map(wins) |> reduce(*)
 
-part_two: {
-  let [time, distance] = parse_kerned_race(input)
-  count_race_wins(time, distance)
+part_two: parse_kerned_race(input) |> wins
+
+test: {
+  input: "Time: 6
+Distance: 9"
+  part_one: 0
+  part_two: 0
 }
 
 test: {
@@ -28,6 +34,6 @@ Distance:  9  40  200"
 }
 
 test: {
-  input: read("aoc://2023/6")
+  input: read("aoc2023_day06.input")
   part_one: 211904
 }
