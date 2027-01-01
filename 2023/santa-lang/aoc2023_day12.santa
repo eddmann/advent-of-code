@@ -1,61 +1,34 @@
-input: read("aoc://2023/12")
+input: read("aoc2023_day12.input")
 
-let parse_records = |input| {
-  input
-    |> lines
-    |> map |line| {
-      let [springs, criteria] = line |> split(" ");
-      [springs, ints(criteria)]
-    }
+let arrangements = |copies, line| {
+  let [pattern, sizes] = split(" ", line)
+  let springs = [pattern] * copies |> join("?") |> split("")
+  let groups = ints(sizes) * copies
+  let n = size(springs)
+  // Prefix counts make a group placement independent of its length.
+  let dots = springs |> fold([0], |acc, ch| push(acc[-1] + int(ch == "."), acc))
+  let last_damage = 0..n |> fold(-1, |last, i| if springs[i] == "#" { i } else { last })
+
+  let ways = memoize |i, j| {
+    if j == size(groups) { return int(i > last_damage) }
+    if i >= n { return 0 }
+    let end = i + groups[j]
+    let skip = if springs[i] == "#" { 0 } else { ways(i + 1, j) }
+    if end > n || dots[i] != dots[end] || springs[end] == "#" { return skip }
+    skip + ways(end + 1, j + 1)
+  }
+  ways(0, 0)
 }
 
-let damaged_spring = |springs, criteria| {
-  let group_size = criteria[0]
+part_one: lines(input) |> map(arrangements(1)) |> sum
 
-  let potential_group = springs[0..group_size]
-    |> fold("", |group, spring| group + if spring == "?" { "#" } else { spring })
+part_two: lines(input) |> map(arrangements(5)) |> sum
 
-  if potential_group != "#" * group_size {
-    return 0
-  }
-
-  if size(springs) == group_size {
-    return int(size(criteria) == 1)
-  }
-
-  if springs[group_size] != "#" {
-    return arrangements(springs[group_size+1..], criteria[1..])
-  }
-
-  return 0
-}
-
-let arrangements = memoize |springs, criteria| {
-  if size(criteria) == 0 {
-    return int(springs |> all?(_ != "#"))
-  }
-
-  if springs == "" {
-    return 0
-  }
-
-  match springs[0] {
-    "#" { damaged_spring(springs, criteria) }
-    "." { arrangements(springs[1..], criteria) }
-    "?" { damaged_spring(springs, criteria) + arrangements(springs[1..], criteria) }
-  }
-}
-
-part_one: {
-  parse_records(input)
-    |> map(|[springs, criteria]| arrangements(springs, criteria))
-    |> sum
-}
-
-part_two: {
-  parse_records(input)
-    |> map(|[springs, criteria]| arrangements((("?" + springs) * 5)[1..], criteria * 5))
-    |> sum
+test: {
+  input: "### 3
+#.# 3"
+  part_one: 1
+  part_two: 1
 }
 
 test: {
@@ -67,4 +40,11 @@ test: {
 ?###???????? 3,2,1"
   part_one: 21
   part_two: 525152
+}
+
+@slow
+test: {
+  input: read("aoc2023_day12.input")
+  part_one: 7118
+  part_two: 7030194981795
 }

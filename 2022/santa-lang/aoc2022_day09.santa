@@ -1,17 +1,13 @@
-input: read("aoc://2022/9")
+input: read("aoc2022_day09.input")
 
-let signum = |x| match x {
-  0 { 0 }
-  n if n < 0 { -1 }
-  _ { 1 }
-}
+let parse_motions =
+  lines
+    >> seq
+    >> flat_map |motion| {
+      let [direction, step] = split(" ", motion)
 
-let parse_motions = lines
-  >> flat_map |motion| {
-    let [direction, step] = split(" ", motion);
-
-    repeat(direction) |> take(int(step))
-  }
+      repeat(direction) |> limit(int(step))
+    }
 
 let directions = #{"U": [-1, 0], "D": [1, 0], "L": [0, -1], "R": [0, 1]}
 
@@ -68,7 +64,7 @@ U 20"
 }
 
 test: {
-  input: read("aoc://2022/9")
+  input: read("aoc2022_day09.input")
   part_one: 5907
   part_two: 2303
 }

@@ -1,81 +1,130 @@
-input: read("aoc://2018/6")
+input: [read("aoc2018_day06.input"), 10_000]
 
-let parse_points = lines >> map(ints)
-
-let distance = |[x1, y1], [x2, y2]| abs(x1 - x2) + abs(y1 - y2)
-
-let calc_boundary = |points| {
-  let [xs, ys] = zip(..points);
-
-  [min(xs), max(xs), min(ys), max(ys)]
+// Sweep a row in both directions. The best distance increases by one
+// between sites. An equal distance to different sites has no owner.
+let nearer = |a, b| {
+  if a == nil { return b }
+  if b == nil { return a }
+  let [d, site] = a
+  let [other, rival] = b
+  if d == other && site != rival { return [d, nil] }
+  if d <= other { a } else { b }
 }
 
-let generate_grid = |points| {
-  let [lx, hx, ly, hy] = calc_boundary(points);
-
-  lx..=hx |> flat_map |x| {
-    ly..=hy |> map(|y| [x, y])
+let row_owners = |points, left, right, y| {
+  let starts =
+    points
+      |> fold(#{}) |starts, [x, py]| {
+        let candidate = [abs(py - y), [x, py]]
+        assoc(x, nearer(starts[x], candidate), starts)
+      }
+  let sweep = |best, x| {
+    let previous = if let [d, site] = best { [d + 1, site] }
+    nearer(previous, starts[x])
   }
+  let east = left..=right |> scan(nil, sweep) |> rest
+  let west =
+    right..=left
+      |> scan(nil, sweep)
+      |> rest
+      |> reverse
+  zip(east, west)
+    |> map(|[a, b]| second(nearer(a, b)))
+    |> list
 }
 
-part_one: {
-  let points = parse_points(input)
-  let [lx, hx, ly, hy] = calc_boundary(points)
-
-  let [totals, infinite] = generate_grid(points) |> fold([#{}, {}]) |[totals, infinite], [x, y]| {
-    let [first, second] = points
-      |> map |position| {
-        #{position, "distance": distance([x, y], position)}
-      }
-      |> sort(|a, b| a["distance"] > b["distance"])
-
-    if first["distance"] == second["distance"] {
-      return [totals, infinite]
-    }
-
-    return [
-      totals |> update_d(first["position"], 0, _ + 1),
-      if x == lx || y == ly || x == hx || y == hy {
-        infinite + {first["position"]}
+let finite_area = |points| {
+  let [xs, ys] = zip(..points)
+  let left = min(xs)
+  let right = max(xs)
+  let top = min(ys)
+  let bottom = max(ys)
+  let mut infinite = #[]
+  let mut totals = #{}
+  top..=bottom
+    |> each |y| {
+      let owners = row_owners(points, left, right, y)
+      let edges = if y == top || y == bottom {
+        owners
       } else {
-        infinite
+        [first(owners), last(owners)]
       }
-    ]
-  };
-
+      infinite = infinite + set(edges)
+      owners
+        |> each |site| {
+          if site != nil { totals = assoc(site, (totals[site] ?? 0) + 1, totals) }
+        }
+    }
   list(totals)
-    |> filter(|[position]| infinite `excludes?` position)
-    |> map(|[_, total]| total)
+    |> filter_map(|[site, area]| if infinite `excludes?` site { area })
     |> max
 }
 
-part_two: {
-  let points = parse_points(input);
-
-  generate_grid(points)
-    |> map |position| {
-      points
-        |> map(distance(position))
-        |> sum
+// Beyond either extreme every site adds one unit per step. That gives
+// a safe margin even when the region extends outside the bounding box.
+let safe_area = |limit, points| {
+  let margin = (limit - 1) / size(points)
+  let distances = |coords| {
+    min(coords) - margin..=max(coords) + margin
+      |> map(
+        |x|
+          coords
+            |> map(|p| abs(p - x))
+            |> sum,
+      )
+      |> filter(_ < limit)
+      |> list
+  }
+  let [xs, ys] = zip(..points)
+  let rows = distances(ys) |> sort(<)
+  let below = |threshold| {
+    let search = |lo, hi| {
+      if lo == hi { return lo }
+      let middle = (lo + hi) / 2
+      if rows[middle] < threshold { search(middle + 1, hi) } else { search(lo, middle) }
     }
-    |> filter(_ < 10_000)
-    |> size
+    search(0, size(rows))
+  }
+  distances(xs)
+    |> map(|cost| below(limit - cost))
+    |> sum
 }
 
+part_one:
+  input[0]
+    |> lines
+    |> map(ints)
+    |> finite_area
+
+part_two:
+  input[0]
+    |> lines
+    |> map(ints)
+    |> safe_area(input[1])
+
 test: {
-  input: "1, 1
+  input:
+    [
+      "1, 1
 1, 6
 8, 3
 3, 4
 5, 5
-8, 9"
+8, 9",
+      32,
+    ]
   part_one: 17
-  part_two: 72
+  part_two: 16
+}
+
+test: {
+  input: ["0, 0", 3]
+  part_two: 13
 }
 
 @slow
 test: {
-  input: read("aoc://2018/6")
+  input: [read("aoc2018_day06.input"), 10_000]
   part_one: 3401
   part_two: 49327
 }

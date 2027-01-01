@@ -1,42 +1,34 @@
-input: read("aoc://2025/1")
+input: read("aoc2025_day01.input")
 
-let parse_rotation = |line| {
-  let dir = line[0]
-  let dist = int(line[1..]);
-
-  if dir == "L" { -dist } else { dist }
-}
-
-let parse_rotations = lines >> map(parse_rotation)
+let rotations =
+  lines
+    >> map |line| {
+      let distance = int(line[1..])
+      if line[0] == "L" { -distance } else { distance }
+    }
 
 let rotate = |pos, delta| ((pos + delta) % 100 + 100) % 100
 
-let count_zeros = |pos, delta| match [pos, delta] {
-  [_, d] if d >= 0 { (pos + d) / 100 }
-  [0, d] { -d / 100 }
-  [p, d] if -d >= p { (-d - p) / 100 + 1 }
-  _ { 0 }
-}
-
-let solve = |count_fn| {
-  fold([50, 0]) |[pos, count], rotation| {
-    let new_pos = rotate(pos, rotation);
-
-    [new_pos, count + count_fn(pos, rotation, new_pos)]
-  }
-    >> second
-}
-
-part_one: {
-  input
-    |> parse_rotations
-    |> solve(|_, _, new_pos| if new_pos == 0 { 1 } else { 0 })
-}
+part_one: rotations(input) |> scan(50, rotate) |> count(_ == 0)
 
 part_two: {
-  input
-    |> parse_rotations
-    |> solve(|pos, rotation, _| count_zeros(pos, rotation))
+  rotations(input)
+    |> fold([50, 0]) |[pos, hits], delta| {
+      // Measure both directions as forward motion in the direction of travel.
+      let offset = if delta < 0 { (100 - pos) % 100 } else { pos }
+      [rotate(pos, delta), hits + (offset + abs(delta)) / 100]
+    }
+    |> second
+}
+
+test: {
+  input: "L50
+L100
+R200
+L1
+R1"
+  part_one: 4
+  part_two: 5
 }
 
 test: {
@@ -55,7 +47,7 @@ L82"
 }
 
 test: {
-  input: read("aoc://2025/1")
+  input: read("aoc2025_day01.input")
   part_one: 1026
   part_two: 5923
 }

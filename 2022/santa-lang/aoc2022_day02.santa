@@ -1,30 +1,16 @@
-input: read("aoc://2022/2")
+input: read("aoc2022_day02.input")
 
-let lookup = #{"A": 0, "B": 1, "C": 2, "X": 0, "Y": 1, "Z": 2}
+let codes = #{"A": 0, "B": 1, "C": 2, "X": 0, "Y": 1, "Z": 2}
+let rounds = lines >> map(split(" ") >> map(get(_, codes)))
 
-let parse_strategy = lines >> map(split(" "))
+// Shapes run from rock to scissors. Outcomes run from loss to win.
+let score = |shape, outcome| shape + 1 + 3 * outcome
+let play_shape = |[elf, me]| score(me, (me - elf + 4) % 3)
+let play_outcome = |[elf, outcome]| score((elf + outcome + 2) % 3, outcome)
 
-part_one: {
-  parse_strategy(input)
-    |> map |[elf, me]| {
-      let shape = lookup[me] + 1
-      let outcome = (lookup[me] - lookup[elf] + 4) % 3 * 3;
+part_one: rounds(input) |> map(play_shape) |> sum
 
-      shape + outcome
-    }
-    |> sum
-}
-
-part_two: {
-  parse_strategy(input)
-    |> map |[elf, ending]| {
-      let move = (lookup[elf] + lookup[ending] + 2) % 3 + 1
-      let outcome = lookup[ending] * 3;
-
-      move + outcome
-    }
-    |> sum
-}
+part_two: rounds(input) |> map(play_outcome) |> sum
 
 test: {
   input: "A Y\nB X\nC Z"
@@ -33,7 +19,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2022/2")
+  input: read("aoc2022_day02.input")
   part_one: 11767
   part_two: 13886
 }

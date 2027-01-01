@@ -1,30 +1,16 @@
-input: read("aoc://2018/1")
+input: read("aoc2018_day01.input")
 
-let parse_deltas = ints
-
-part_one: {
-  parse_deltas(input) |> sum
-}
+part_one: ints(input) |> sum
 
 part_two: {
-  let scan = |fn, initial, collection| {
-    let mut previous = initial;
-
-    map(|value| previous = fn(previous, value), collection)
-  }
-
-  let mut seen = {};
-
-  parse_deltas(input)
+  let mut seen = #[0]
+  ints(input)
     |> cycle
-    |> scan(+, 0)
-    |> find |frequency| {
-      if seen `includes?` frequency {
-        return true
-      }
-      seen = seen + {frequency};
-
-      false
+    |> fold(0) |frequency, change| {
+      let next = frequency + change
+      if seen `includes?` next { break next }
+      seen = seen + #[next]
+      next
     }
 }
 
@@ -71,7 +57,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2018/1")
+  input: read("aoc2018_day01.input")
   part_one: 474
   part_two: 137041
 }

@@ -1,41 +1,29 @@
-input: read("aoc://2023/13")
+input: read("aoc2023_day13.input")
 
 let parse_patterns = split("\n\n") >> map(lines)
 
-let differences = |pattern, y| {
-  zip(y..=1, y+1..=size(pattern))
-    |> map(|[y1, y2]| {
-      1..=size(pattern[0])
-        |> filter(|x| {
-          pattern[y1 - 1][x - 1] != pattern[y2 - 1][x - 1]
-        })
-        |> size
-    })
-    |> sum
+let mirror = |smudges, rows| {
+  let reflects? = |i| {
+    let differences =
+      zip(i - 1..=0, i..size(rows))
+        |> fold(0) |total, [a, b]| {
+          if rows[a] == rows[b] { return total }
+          let next = total + count(|[x, y]| x != y, zip(rows[a], rows[b]))
+          if next > smudges { break next }
+          next
+        }
+    differences == smudges
+  }
+  find(reflects?, 1..size(rows)) ?? 0
 }
 
-let mirror = |permitted_differences, pattern| {
-  1..size(pattern)
-    |> filter(|y| differences(pattern, y) == permitted_differences)
-    |> first
-    |> |y| if y { y } else { 0 }
+let summarise = |smudges, rows| {
+  100 * mirror(smudges, rows) + mirror(smudges, zip(..rows))
 }
 
-let summarise = |permitted_differences, pattern| {
-  mirror(permitted_differences, pattern) * 100 + mirror(permitted_differences, zip(..pattern))
-}
+part_one: parse_patterns(input) |> map(summarise(0)) |> sum
 
-part_one: {
-  parse_patterns(input)
-    |> map(summarise(0))
-    |> sum
-}
-
-part_two: {
-  parse_patterns(input)
-    |> map(summarise(1))
-    |> sum
-}
+part_two: parse_patterns(input) |> map(summarise(1)) |> sum
 
 test: {
   input: "#.##..##.
@@ -58,7 +46,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2023/13")
+  input: read("aoc2023_day13.input")
   part_one: 26957
   part_two: 42695
 }

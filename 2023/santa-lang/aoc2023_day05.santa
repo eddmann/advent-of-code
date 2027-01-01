@@ -1,47 +1,50 @@
-input: read("aoc://2023/5")
+input: read("aoc2023_day05.input")
 
 let parse_almanac = |input| {
-  let [_, seeds, ..maps] = input |> split(":") |> map(ints);
+  let [_, seeds, ..maps] = input |> split(":") |> map(ints)
   [seeds, maps |> map(chunk(3))]
 }
 
-let translate = |maps, value| {
-  maps |> fold(value) |value, mapping| {
-    let mapped = mapping |> find_map |[dst, src, len]| {
-      if value >= src && value <= src + len {
-        dst + (value - src)
+// Intervals are half open. Pass gaps through unchanged and translate
+// only the overlap with each source range, once per map.
+let translate = |rules, [start, end]| {
+  let [pieces, cursor] =
+    rules
+      |> fold([[], start]) |[pieces, lo], [dst, src, len]| {
+        if lo >= end { break [pieces, end] }
+        if src + len <= lo || src >= end { return [pieces, lo] }
+        let left = max(lo, src)
+        let right = min(end, src + len)
+        let prefix = if lo < left { push([lo, left], pieces) } else { pieces }
+        let offset = dst - src
+        [push([left + offset, right + offset], prefix), right]
       }
-    }
-
-    if mapped { mapped } else { value }
-  }
+  if cursor < end { push([cursor, end], pieces) } else { pieces }
 }
 
-let within = |value, seed_ranges| {
-  seed_ranges |> any? |[start, len]| {
-    value >= start && value <= start + len
-  }
-}
-
-part_one: {
-  let [seeds, mapping] = parse_almanac(input)
-  seeds |> map(translate(mapping)) |> min
-}
-
-part_two: {
+let lowest_location = |ranges, input| {
   let [seeds, maps] = parse_almanac(input)
-
-  let seed_ranges = seeds |> chunk(2)
-  let inverted_mapping = maps |> reverse |> map |mapping| {
-    mapping |> map |[dst, src, len]| [src, dst, len]
-  }
-
-  0.. |> find |location| {
-    let seed = translate(inverted_mapping, location)
-    if seed `within` seed_ranges {
-      return location
+  maps
+    |> fold(ranges(seeds)) |intervals, rules| {
+      let sorted = sort(|a, b| a[1] < b[1], rules)
+      intervals |> flat_map(translate(sorted))
     }
-  }
+    |> map(first)
+    |> min
+}
+
+part_one: lowest_location(map(|seed| [seed, seed + 1]), input)
+
+part_two: lowest_location(chunk(2) >> map(|[start, len]| [start, start + len]), input)
+
+test: {
+  input: "seeds: 10 5
+
+seed-to-location map:
+40 10 2
+50 13 2"
+  part_one: 5
+  part_two: 12
 }
 
 test: {
@@ -83,6 +86,6 @@ humidity-to-location map:
 }
 
 test: {
-  input: read("aoc://2023/5")
+  input: read("aoc2023_day05.input")
   part_one: 836040384
 }

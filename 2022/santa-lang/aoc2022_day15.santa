@@ -1,59 +1,75 @@
-input: read("aoc://2022/15")
+input: read("aoc2022_day15.input")
 
-let parse_row = lines >> first >> int
+let parse_reports = lines >> map(ints)
 
-let parse_reports = lines >> rest >> map(ints)
+let sensor = |[x, y, bx, by]| [x, y, abs(x - bx) + abs(y - by)]
 
-let sensor_ranges = |reports, y| {
-  reports |> fold([]) |ranges, [sx, sy, bx, by]| {
-    let distance = abs(sx - bx) + abs(sy - by)
-    let offset = distance - abs(sy - y);
-
-    if offset >= 0 { ranges + [[sx - offset, sx + offset]] } else { ranges }
-  }
+let covered = |row, sensors| {
+  let intervals =
+    sensors
+      |> filter_map |[x, y, radius]| {
+        let reach = radius - abs(row - y)
+        if reach >= 0 { [x - reach, x + reach] }
+      }
+  intervals
+    |> sort(|[a], [b]| a < b)
+    |> fold([0, nil]) |[total, next], [lo, hi]| {
+      let start = max(lo, next ?? lo)
+      [total + max(0, hi - start + 1), max(start, hi + 1)]
+    }
+    |> first
 }
 
-let uncovered_x = |ranges, max_bound| {
-  let sorted = ranges |> sort(|[s1], [s2]| s1 > s2)
-
-  let recur = |ranges, max_end| match ranges {
-    [] if max_end < max_bound { max_end + 1 }
-    [] { nil }
-    [[start, end], ..tail] if start > max_end + 1 { max_end + 1 }
-    [[start, end], ..tail] { recur(tail, max(max_end, end)) }
-  };
-
-  match sorted {
-    [] { 0 }
-    [[start, _], ..rest] if start > 0 { 0 }
-    [[_, end], ..tail] { recur(tail, end) }
+// Rotate to u = x + y, v = x - y. Each sensor becomes a square.
+// Active squares change only at their u boundaries. Within each band,
+// check the widest slice for each parity, since it contains every
+// narrower slice of that parity.
+let locate = |sensors, limit| {
+  let squares =
+    sensors
+      |> map |[x, y, r]| { [x + y - r, x + y + r, x - y - r, x - y + r] }
+  let edges =
+    squares
+      |> flat_map(|[lo, hi]| [lo, hi + 1])
+      |> filter(|u| u > 0 && u <= 2 * limit)
+      |> into(#[0, limit, 2 * limit + 1])
+      |> sort(<)
+  let gap = |u| {
+    let width = min(u, 2 * limit - u)
+    let v =
+      squares
+        |> filter(|[lo, hi]| lo <= u && u <= hi)
+        |> map(|[_, _, a, b]| [a, b])
+        |> sort(|[a], [b]| a < b)
+        |> fold(-width) |next, [a, b]| {
+          if a > next { break next }
+          if b < next { return next }
+          // x and y are integers exactly when u and v have equal parity.
+          b + 1 + (u + b + 1) % 2
+        }
+    if v <= width { [(u + v) / 2, (u - v) / 2] }
   }
+  zip(edges, rest(edges))
+    |> find_map |[lo, end]| {
+      let widest = if lo < limit { end - 1 } else { lo }
+      let adjacent = if lo < limit { widest - 1 } else { widest + 1 }
+      gap(widest) ?? if end - lo > 1 { gap(adjacent) }
+    }
 }
-
-let tuning_frequency = |[x, y]| x * 4_000_000 + y
 
 part_one: {
-  let reports = parse_reports(input)
-  let y = parse_row(input)
-
-  let xs = sensor_ranges(reports, y)
-    |> map(|[start, end]| start..=end)
-    |> union
-
-  let beacon_xs = reports
-    |> filter(|[_, _, _, by]| by == y)
-    |> map(|[_, _, bx]| bx);
-
-  size(xs - beacon_xs)
+  let [[row], ..reports] = parse_reports(input)
+  let beacons =
+    reports
+      |> filter_map(|[_, _, x, y]| if y == row { x })
+      |> set
+  covered(row, map(sensor, reports)) - size(beacons)
 }
 
 part_two: {
-  let reports = parse_reports(input)
-  let max_bound = parse_row(input) * 2;
-
-  0..=max_bound
-    |> find_map(|y| if let x = uncovered_x(sensor_ranges(reports, y), max_bound) { [x, y] })
-    |> tuning_frequency
+  let [[row], ..reports] = parse_reports(input)
+  let [x, y] = locate(map(sensor, reports), row * 2)
+  x * 4_000_000 + y
 }
 
 test: {
@@ -79,7 +95,7 @@ Sensor at x=20, y=1: closest beacon is at x=15, y=3"
 
 @slow
 test: {
-  input: read("aoc://2022/15")
+  input: read("aoc2022_day15.input")
   part_one: 5147333
   part_two: 13734006908372
 }

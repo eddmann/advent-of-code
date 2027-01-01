@@ -1,32 +1,31 @@
-input: read("aoc://2023/4")
+input: read("aoc2023_day04.input")
 
-let parse_cards = lines >> map(split(":") >> second >> split("|") >> map(ints >> set))
+let matches =
+  lines
+    >> map(
+      split(":") >> second >> split("|") >> map(ints >> set) >> intersection >> size,
+    )
 
-part_one: {
-  parse_cards(input)
-    |> map(|numbers| {
-      let matches = numbers |> intersection
-      matches |> fold(0) |total| if total == 0 { 1 } else { total * 2 }
-    })
+part_one:
+  matches(input)
+    |> map(|n| 0..n |> fold(0, |score, _| if score == 0 { 1 } else { score * 2 }))
+    |> sum
+
+part_two: {
+  let cards = matches(input) |> list
+  zip(0.., cards)
+    |> fold([1] * size(cards)) |copies, [i, wins]| {
+      i + 1..min(size(cards), i + wins + 1)
+        |> fold(copies, |counts, j| update(j, _ + copies[i], counts))
+    }
     |> sum
 }
 
-part_two: {
-  let cards = parse_cards(input)
-  let tally = zip(1..=size(cards), repeat(1)) |> dict
-
-  zip(1.., cards)
-    |> fold(tally) |tally, [number, card]| {
-      let matches = card |> intersection |> size
-      if matches > 0 {
-        (number + 1)..=(matches + number)
-          |> fold(tally, |tally, n| update(n, _ + tally[number], tally))
-      } else {
-        tally
-      }
-    }
-    |> values
-    |> sum
+test: {
+  input: "Card 1: 3 | 3
+Card 2: 3 | 3"
+  part_one: 2
+  part_two: 3
 }
 
 test: {
@@ -41,7 +40,7 @@ Card 6: 31 18 13 56 72 | 74 77 10 23 35 67 36 11"
 }
 
 test: {
-  input: read("aoc://2023/4")
+  input: read("aoc2023_day04.input")
   part_one: 24848
   part_two: 7258152
 }

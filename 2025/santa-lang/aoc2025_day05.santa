@@ -1,31 +1,24 @@
-input: read("aoc://2025/5")
+input: read("aoc2025_day05.input")
 
 let parse_range = split("-") >> map(int)
 
 let parse_input = |input| {
   let [ranges_section, ids_section] = split("\n\n", input)
-  let ranges = ranges_section
-    |> lines
-    |> map(parse_range)
-  let ids = ids_section
-    |> lines
-    |> map(int);
+  let ranges = ranges_section |> lines |> map(parse_range)
+  let ids = ids_section |> lines |> map(int)
 
   [ranges, ids]
 }
 
-let is_fresh? = |ranges, id| {
-  ranges |> any?(|[lo, hi]| lo <= id && id <= hi)
-}
+let is_fresh? = |ranges, id| ranges |> any?(|[lo, hi]| lo <= id && id <= hi)
 
 let merge_ranges = |ranges| {
   ranges
-    |> sort(|[a, _], [b, _]| a > b)
+    |> sort(|[a, _], [b, _]| a < b)
     |> fold([]) |merged, [lo, hi]| {
-      match merged {
-        [] { [[lo, hi]] }
-        [..init, [prev_lo, prev_hi]] if lo <= prev_hi + 1 { init + [[prev_lo, max(prev_hi, hi)]] }
-        _ { merged + [[lo, hi]] }
+      match merged[-1] {
+        [start, end] if lo <= end + 1 { assoc(-1, [start, max(end, hi)], merged) }
+        _ { push([lo, hi], merged) }
       }
     }
 }
@@ -38,15 +31,27 @@ let count_fresh_ids = |ranges| {
 }
 
 part_one: {
-  let [ranges, ids] = parse_input(input);
+  let [ranges, ids] = parse_input(input)
 
-  ids |> count(is_fresh?(ranges))
+  ids |> count(is_fresh?(merge_ranges(ranges)))
 }
 
 part_two: {
-  let [ranges] = parse_input(input);
+  let [ranges] = parse_input(input)
 
   ranges |> count_fresh_ids
+}
+
+test: {
+  input: "1-3
+2-2
+4-6
+
+1
+6
+7"
+  part_one: 2
+  part_two: 6
 }
 
 test: {
@@ -66,7 +71,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2025/5")
+  input: read("aoc2025_day05.input")
   part_one: 865
   part_two: 352556672963116
 }

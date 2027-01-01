@@ -1,29 +1,32 @@
-input: read("aoc://2023/2")
+input: read("aoc2023_day02.input")
 
-let parse_required_cubes_per_game = lines >> map |line| {
-  let parse_colour = |colour, line| line |> regex_match_all("\\d+ " + colour) |> map(split(" ") >> first >> int)
-  #{
-    "id": line |> regex_match("Game (\\d+)") |> first |> int,
-    "red": line |> parse_colour("red") |> max,
-    "green": line |> parse_colour("green") |> max,
-    "blue": line |> parse_colour("blue") |> max,
-  }
-}
-
-part_one: {
-  parse_required_cubes_per_game(input)
-    |> filter_map |game| {
-      if game["red"] <= 12 && game["green"] <= 13 && game["blue"] <= 14 {
-        game["id"]
+let games =
+  lines
+    >> map |line| {
+      let [game, draws] = split(":", line)
+      let required = |colour| {
+        let counts = draws |> regex_match_all("\\d+ " + colour) |> map(ints >> first)
+        max(counts) ?? 0
       }
+      [first(ints(game)), required("red"), required("green"), required("blue")]
+    }
+
+part_one:
+  games(input)
+    |> filter_map |[id, red, green, blue]| {
+      if red <= 12 && green <= 13 && blue <= 14 { id }
     }
     |> sum
-}
 
-part_two: {
-  parse_required_cubes_per_game(input)
-    |> map(|game| game["red"] * game["green"] * game["blue"])
+part_two:
+  games(input)
+    |> map(|[_, r, g, b]| r * g * b)
     |> sum
+
+test: {
+  input: "Game 9: 2 red"
+  part_one: 9
+  part_two: 0
 }
 
 test: {
@@ -37,7 +40,7 @@ Game 5: 6 red, 1 blue, 3 green; 2 blue, 1 red, 2 green"
 }
 
 test: {
-  input: read("aoc://2023/2")
+  input: read("aoc2023_day02.input")
   part_one: 3035
   part_two: 66027
 }

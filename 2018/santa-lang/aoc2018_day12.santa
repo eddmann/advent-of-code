@@ -1,57 +1,61 @@
-input: read("aoc://2018/12")
+input: read("aoc2018_day12.input")
 
 let parse_notes = |input| {
   let [initial, _, ..patterns] = lines(input)
 
-  let pots = zip(0.., initial[15..]) |> fold({}) |initial, [position, pot]| {
-    if pot == "#" { initial + {position} } else { initial }
-  };
+  let pots =
+    zip(0.., initial[15..])
+      |> fold(#[]) |initial, [position, pot]| {
+        if pot == "#" { initial + #[position] } else { initial }
+      }
 
-  [
-    pots,
-    patterns
-      |> map(split(" => "))
-      |> dict
-  ]
+  [pots, patterns |> map(split(" => ")) |> dict]
 }
 
 let generation = |patterns, pots| {
-  min(pots) - 2..max(pots) + 2 |> fold({}) |next, position| {
-    let pattern = -2..=2
-      |> map(|offset| if pots `includes?` (position + offset) { "#" } else { "." })
-      |> fold("", +);
+  if size(pots) == 0 { return pots }
+  min(pots) - 2..=max(pots) + 2
+    |> fold(#[]) |next, position| {
+      let pattern =
+        -2..=2
+          |> map(|offset| if pots `includes?` (position + offset) { "#" } else { "." })
+          |> join("")
 
-    if patterns[pattern] == "#" { next + {position} } else { next }
-  }
+      if patterns[pattern] == "#" { next + #[position] } else { next }
+    }
 }
 
 part_one: {
-  let [initial, patterns] = parse_notes(input);
+  let [initial, patterns] = parse_notes(input)
 
-  iterate(generation(patterns), initial)
-    |> get(20)
-    |> sum
+  iterate(generation(patterns), initial) |> get(20) |> sum
 }
 
 part_two: {
   let [initial, patterns] = parse_notes(input)
 
-  let generator = generation(patterns)
-
-  let generation_window = zip(
-    0..,
-    iterate(generator, initial),
-    iterate(generator, initial) |> skip(1),
-    iterate(generator, initial) |> skip(2)
-  )
-
-  let [duplicate_cycle, duplicate_total, duplicate_diff] = generation_window
-    |> map |[cycle, previous, current, next]| {
-      [cycle, sum(previous), sum(current) - sum(previous), sum(next) - sum(current)]
+  // An identical shape displaced by a fixed amount repeats that shift forever.
+  let advance = generation(patterns)
+  1..
+    |> fold(initial) |previous, generation_number| {
+      let current = advance(previous)
+      if size(current) == 0 { break 0 }
+      let shift = min(current) - min(previous)
+      if size(previous) == size(current) &&
+        all?(|p| current `includes?` (p + shift), previous) {
+        break
+          sum(current) + (50_000_000_000 - generation_number) * shift * size(current)
+      }
+      current
     }
-    |> find(|[_, _, previous_diff, next_diff]| previous_diff == next_diff);
+}
 
-  (50_000_000_000 - duplicate_cycle) * duplicate_diff + duplicate_total
+test: {
+  input: "initial state: #
+
+#.... => #"
+  part_one: 40
+  part_two: 100000000000
 }
 
 test: {
@@ -75,7 +79,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2018/12")
+  input: read("aoc2018_day12.input")
   part_one: 1696
   part_two: 1799999999458
 }

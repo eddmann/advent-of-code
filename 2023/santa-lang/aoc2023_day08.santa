@@ -1,48 +1,108 @@
-input: read("aoc://2023/8")
+input: read("aoc2023_day08.input")
 
-let gcd = |a, b| if a == 0 { b } else { gcd(b % a, a) }
-let lcm = |a, b| int(a / gcd(a, b)) * b
-
-let parse_instructions_and_map = |input| {
-  let [instructions, raw_mapping] = input |> split("\n\n")
-
-  let mapping = raw_mapping
-    |> lines
-    |> map(|line| {
-      let [position, left, right] = regex_match_all("([A-Z0-9]{3})", line);
-      [position, [left, right]]
-    })
-    |> dict;
-
-  [instructions, mapping]
+let parse = |input| {
+  let [path, graph] = split("\n\n", input)
+  let directions =
+    path
+      |> list
+      |> map(|ch| int(ch == "R"))
+  let edge = |line| {
+    let [node, left, right] = regex_match_all("[A-Z0-9]{3}", line)
+    [node, [left, right]]
+  }
+  [directions, lines(graph) |> map(edge) |> dict]
 }
 
-let count_steps = |instructions, mapping, initial| {
-  zip(1.., instructions |> cycle)
-    |> fold(initial, |position, [steps, instruction]| {
-      let next_position = mapping[position][if instruction == "L" { 0 } else { 1 }]
-
-      if next_position[-1] == "Z" {
-        break steps
-      }
-
-      next_position
-    })
+// Record visits at the same instruction phase by walking a whole block
+// at a time. A repeated starting node means the entire block will repeat.
+let visits = |[directions, graph], goal?, start| {
+  let width = size(directions)
+  let mut hits = []
+  let walk = |node, time, seen| {
+    if let first = seen[node] {
+      // A zero period marks a visit before the cycle, which occurs only once.
+      return hits |> map(|t| [t, if t <= first { 0 } else { time - first }])
+    }
+    let next =
+      0..width
+        |> fold(node) |current, i| {
+          let dest = graph[current][directions[i]]
+          if goal?(dest) { hits = push(time + i + 1, hits) }
+          dest
+        }
+    walk(next, time + width, assoc(node, time, seen))
+  }
+  walk(start, 0, #{})
 }
 
-part_one: {
-  let [instructions, mapping] = parse_instructions_and_map(input)
-  count_steps(instructions, mapping, "AAA")
+let gcd = |a, b| if b == 0 { a } else { gcd(b, a % b) }
+
+let contains? = |[start, period], t| {
+  t == start || (t > start && period > 0 && (t - start) % period == 0)
 }
+
+// First arrivals need not line up with the periods. Search one joint
+// period for a shared visit, then all later visits repeat at that interval.
+let overlap = |[a, p], [b, q]| {
+  if p == 0 { return if contains?([b, q], a) { [a, 0] } }
+  if q == 0 { return if contains?([a, p], b) { [b, 0] } }
+  let period = p / gcd(p, q) * q
+  let start = a + max(0, (b - a + p - 1) / p) * p
+  0..(period / p)
+    |> find_map |i| {
+      let t = start + i * p
+      if (t - b) % q == 0 { [t, period] }
+    }
+}
+
+let shared = |left, right| left |> flat_map(|visit| right |> filter_map(overlap(visit)))
+let earliest = |schedule| if schedule { schedule |> map(first) |> min }
+
+part_one: visits(parse(input), _ == "ZZZ", "AAA") |> earliest
 
 part_two: {
-  let [instructions, mapping] = parse_instructions_and_map(input)
+  let network = parse(input)
+  keys(second(network))
+    |> filter(|node| node[-1] == "A")
+    |> map(visits(network, |node| node[-1] == "Z"))
+    |> reduce(shared)
+    |> earliest
+}
 
-  mapping
-    |> keys
-    |> filter(|position| position[-1] == "A")
-    |> map(count_steps(instructions, mapping))
-    |> reduce(lcm)
+// The walkers hit at 2, 5, 8, ... and 3, 7, 11, ... .
+test: {
+  input: "L
+
+11A = (11B, 11B)
+11B = (11Z, 11Z)
+11Z = (11C, 11C)
+11C = (11B, 11B)
+22A = (22B, 22B)
+22B = (22C, 22C)
+22C = (22Z, 22Z)
+22Z = (22D, 22D)
+22D = (22B, 22B)"
+  part_two: 11
+}
+
+test: {
+  input: "L
+
+11A = (11Z, 11Z)
+11Z = (11B, 11B)
+11B = (11B, 11B)
+22A = (22Z, 22Z)
+22Z = (22Z, 22Z)"
+  part_two: 1
+}
+
+test: {
+  input: "L
+
+AAA = (ABZ, ABZ)
+ABZ = (ZZZ, ZZZ)
+ZZZ = (ZZZ, ZZZ)"
+  part_one: 2
 }
 
 test: {
@@ -69,7 +129,7 @@ XXX = (XXX, XXX)"
 }
 
 test: {
-  input: read("aoc://2023/8")
+  input: read("aoc2023_day08.input")
   part_one: 19637
   part_two: 8811050362409
 }

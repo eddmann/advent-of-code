@@ -1,4 +1,4 @@
-input: read("aoc://2023/9")
+input: read("aoc2023_day09.input")
 
 let parse_report = lines >> map(ints)
 
@@ -6,23 +6,19 @@ let extrapolate = |history| {
   history
     |> iterate(|seq| zip(seq, seq[1..]) |> map(|[a, b]| b - a))
     |> fold(0) |acc, seq| {
-      if seq |> all?(_ == 0 ) {
-        break acc
-      }
+      if seq |> all?(_ == 0) { break acc }
       acc + seq[-1]
     }
 }
 
-part_one: {
-  parse_report(input)
-    |> map(extrapolate)
-    |> sum
-}
+part_one: parse_report(input) |> map(extrapolate) |> sum
 
-part_two: {
-  parse_report(input)
-    |> map(reverse >> extrapolate)
-    |> sum
+part_two: parse_report(input) |> map(reverse >> extrapolate) |> sum
+
+test: {
+  input: "5 5 5"
+  part_one: 5
+  part_two: 5
 }
 
 test: {
@@ -34,7 +30,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2023/9")
+  input: read("aoc2023_day09.input")
   part_one: 1887980197
   part_two: 990
 }

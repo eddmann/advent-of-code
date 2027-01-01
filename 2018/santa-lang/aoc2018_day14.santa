@@ -1,41 +1,70 @@
-input: read("aoc://2018/14")
+input: read("aoc2018_day14.input")
 
-let next_score = |[scores, elf_1, elf_2]| {
-  let next = "" + (scores[elf_1] + scores[elf_2]) |> fold(scores) |scores, score| {
-    scores |> push(int(score))
-  };
+// The scoreboard starts with two indices and a count, followed by the
+// individual digits. Reserve space for at most two new digits per turn.
+let recipes = |after, pattern| {
+  let mut board = [0, 1, 2, 3, 7]
+  let width = size(pattern)
+  let modulus = 0..width |> fold(1, |p, _| p * 10)
+  let target = if after == nil { int(pattern) } else { -1 }
+  let mut suffix = 0
+  let mut turns = 16
+  let mut start = 0
 
-  [next, (elf_1 + next[elf_1] + 1) % size(next), (elf_2 + next[elf_2] + 1) % size(next)]
+  0..
+    |> fold(nil) |_, _| {
+      if board[2] + 3 + 2 * turns > size(board) {
+        board = board + [0] * max(size(board), 2 * turns)
+      }
+      0..turns
+        |> each |_| {
+          let a = board[0]
+          let b = board[1]
+          let count = board[2]
+          let x = board[3 + a]
+          let y = board[3 + b]
+          let total = x + y
+          let next = count + if total >= 10 { 2 } else { 1 }
+          // For a single digit both writes land in the same slot.
+          board = assoc(3 + count, 1, board)
+          board = assoc(2 + next, total % 10, board)
+          board = assoc(0, (a + x + 1) % next, board)
+          board = assoc(1, (b + y + 1) % next, board)
+          board = assoc(2, next, board)
+        }
+      let count = board[2]
+      if after != nil {
+        if count >= after + 10 { break join("", board[after + 3..after + 13]) }
+      } else {
+        // Scan the appended digits in order, including any leading zeros.
+        // Once matched, a negative suffix records the end position.
+        start..count
+          |> each |i| {
+            let next = (suffix * 10 + board[i + 3]) % modulus
+            suffix = if suffix < 0 {
+              suffix
+            } else if next == target && i + 1 >= width {
+              0 - (i + 1)
+            } else {
+              next
+            }
+          }
+        if suffix < 0 { break 0 - suffix - width }
+        start = count
+      }
+      turns = min(2 * turns, 131072)
+      nil
+    }
 }
 
-let initial_scores = [3, 7]
+part_one: recipes(int(input), "")
 
-part_one: {
-  let after = int(input)
-  let collect = 10
+part_two: recipes(nil, first(lines(input)))
 
-  let [recipes] = iterate(next_score, [initial_scores, 0, 1]) |> find |[recipes]| {
-    size(recipes) > after + collect
-  };
-
-  recipes[after..after + collect] |> fold("", +)
-}
-
-part_two: {
-  let sequence = input
-    |> split("")
-    |> map(int)
-
-  let [recipes] = iterate(next_score, [initial_scores, 0, 1]) |> find |[recipes]| {
-    let single_entry = recipes[-(size(sequence) + 1)..-1]
-    let double_entry = recipes[-size(sequence)..];
-
-    single_entry == sequence || double_entry == sequence
-  }
-
-  let single_entry_offset = if recipes[-(size(sequence) + 1)..-1] == sequence { 1 } else { 0 };
-
-  size(recipes) - size(sequence) - single_entry_offset
+test: {
+  input: "0"
+  part_one: "3710101245"
+  part_two: 3
 }
 
 test: {
@@ -73,9 +102,24 @@ test: {
   part_two: 2018
 }
 
+test: {
+  input: "37"
+  part_two: 0
+}
+
+test: {
+  input: "7"
+  part_two: 1
+}
+
+test: {
+  input: "371"
+  part_two: 0
+}
+
 @slow
 test: {
-  input: read("aoc://2018/14")
+  input: read("aoc2018_day14.input")
   part_one: "6107101544"
   part_two: 20291131
 }

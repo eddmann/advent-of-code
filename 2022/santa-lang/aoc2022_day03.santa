@@ -1,6 +1,8 @@
-input: read("aoc://2022/3")
+input: read("aoc2022_day03.input")
 
-let priorities = zip("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", 1..) |> dict
+let priorities =
+  zip("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", 1..)
+    |> dict
 
 let parse_groups = lines >> map(split(""))
 
@@ -8,14 +10,12 @@ let common_item = intersection >> list >> first
 
 part_one: {
   let compartments = |rucksack| {
-    let length = size(rucksack) / 2;
+    let length = size(rucksack) / 2
 
     [rucksack[0..length], rucksack[length..]]
-  };
+  }
 
-  parse_groups(input)
-    |> map(compartments >> common_item >> get(_, priorities))
-    |> sum
+  parse_groups(input) |> map(compartments >> common_item >> get(_, priorities)) |> sum
 }
 
 part_two: {
@@ -38,7 +38,7 @@ CrZsJsPPZsGzwwsLwLmpwMDw"
 }
 
 test: {
-  input: read("aoc://2022/3")
+  input: read("aoc2022_day03.input")
   part_one: 8515
   part_two: 2434
 }

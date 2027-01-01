@@ -1,11 +1,14 @@
-input: read("aoc://2022/16")
+input: read("aoc2022_day16.input")
 
 let parse_valves = |input| {
   let parse_valve = |line| {
-    let [valve, rate, tunnels] = regex_match("Valve (\\w+) .+ rate=(\\d+); .+ valves? (.+)", line);
+    let [valve, rate, tunnels] = regex_match(
+      "Valve (\\w+) .+ rate=(\\d+); .+ valves? (.+)",
+      line,
+    )
 
     [valve, #{"flow": int(rate), "tunnels": tunnels |> split(", ")}]
-  };
+  }
 
   input
     |> lines
@@ -15,91 +18,115 @@ let parse_valves = |input| {
 
 let tunnel_distances = |valves, valve| {
   let recur = |queue, visited, distances| {
-    if size(queue) == 0 {
-      return distances
-    }
+    if size(queue) == 0 { return distances }
 
     let [distance, valve] = first(queue)
 
-    let [next_valves, next_distances] = valves[valve]["tunnels"] |> fold([[], distances]) |[next_valves, next_distances], neighbor| {
-      if visited `includes?` neighbor {
-        return [next_valves, next_distances]
-      };
+    let [next_valves, next_distances] =
+      valves[valve]["tunnels"]
+        |> fold([[], distances]) |[next_valves, next_distances], neighbor| {
+          if visited `includes?` neighbor { return [next_valves, next_distances] }
 
-      [
-        next_valves + [[distance + 1, neighbor]],
-        if valves[neighbor]["flow"] > 0 {
-          next_distances |> assoc(neighbor, distance + 1)
-        } else {
-          next_distances
+          [
+            next_valves + [[distance + 1, neighbor]],
+            if valves[neighbor]["flow"] > 0 {
+              next_distances |> assoc(neighbor, distance + 1)
+            } else {
+              next_distances
+            },
+          ]
         }
-      ]
-    };
 
-    recur(rest(queue) + next_valves, visited + map(|[_, valve]| valve, next_valves), next_distances)
-  };
-
-  recur([[0, valve]], {valve}, #{valve: 0})
-}
-
-let eligble_valves = filter(|scan, valve| scan["flow"] > 0 || valve == "AA")
-
-let pressure_gauge = |valves| {
-  let distances = eligble_valves(valves) |> map(|_, valve| tunnel_distances(valves, valve))
-  let valve_ids = distances
-    |> keys
-    |> zip(_, 0..)
-    |> dict
-    |> map(|id| 1 `bit_shift_left` id)
-
-  let recur = memoize |valve, time, open_valves| {
-    distances[valve] |> fold(0) |max_pressure, distance, neighbor| {
-      if open_valves `bit_and` valve_ids[neighbor] > 0 {
-        return max_pressure
-      }
-
-      let remaining_time = time - distance - 1
-
-      if remaining_time < 1 {
-        return max_pressure
-      }
-
-      let released_pressure = valves[neighbor]["flow"] * remaining_time;
-
-      max(
-        max_pressure,
-        released_pressure + recur(
-          neighbor,
-          remaining_time,
-          open_valves `bit_or` valve_ids[neighbor]
-        )
-      )
-    }
+    recur(
+      rest(queue) + next_valves,
+      into(visited, map(second, next_valves)),
+      next_distances,
+    )
   }
+
+  // A positive-flow starting valve can be opened without travelling first.
+  let initial = if valves[valve]["flow"] > 0 { #{valve: 0} } else { #{} }
+  recur([[0, valve]], #[valve], initial)
 }
 
-part_one: {
-  let max_pressure = parse_valves(input) |> pressure_gauge;
+let eligible_valves =
+  list
+    >> filter(|[valve, scan]| scan["flow"] > 0 || valve == "AA")
+    >> map(first)
 
-  max_pressure("AA", 30, 0)
+// A lower pressure at the same valve, time and opened set can never catch up.
+let pressure_by_set = |minutes, valves| {
+  let useful = eligible_valves(valves) |> filter(|v| valves[v]["flow"] > 0)
+  let flags =
+    zip(useful, 0..)
+      |> dict
+      |> map(|i| bit_shift_left(1, i))
+  let choices =
+    eligible_valves(valves)
+      |> map |v| {
+        let distances = tunnel_distances(valves, v)
+        let options =
+          distances
+            |> list
+            |> map |[dst, d]| { [dst, d + 1, flags[dst], valves[dst]["flow"]] }
+        [v, options]
+      }
+      |> dict
+
+  let mut best = #{}
+  let mut seen = #{}
+
+  let visit = |v, t, opened, pressure| {
+    let state = [v, t, opened]
+    if (seen[state] ?? -1) >= pressure { return nil }
+    seen = assoc(state, pressure, seen)
+    if (best[opened] ?? -1) < pressure { best = assoc(opened, pressure, best) }
+    choices[v]
+      |> each |[next, cost, flag, rate]| {
+        if cost < t && bit_and(opened, flag) == 0 {
+          visit(next, t - cost, bit_or(opened, flag), pressure + rate * (t - cost))
+        }
+      }
+    nil
+  }
+
+  visit("AA", minutes, 0, 0)
+  best
 }
 
-part_two: {
-  let valves = parse_valves(input)
-  let max_pressure = pressure_gauge(valves)
-
-  let all_valves_open = 1 `bit_shift_left` size(eligble_valves(valves)) - 1
-  let valve_variations = (all_valves_open + 1) / 2;
-
-  0..valve_variations
-    |> map |open_valves| {
-      let me = max_pressure("AA", 26, open_valves)
-      let elephant = max_pressure("AA", 26, all_valves_open `bit_xor` open_valves);
-
-      me + elephant
+// The elephant and I can follow any two routes that open disjoint sets.
+// In descending order the first compatible partner gives the best pair for a route.
+let best_pair = |best| {
+  let ranked =
+    best
+      |> list
+      |> sort(|a, b| a[1] > b[1])
+  let n = size(ranked)
+  let mut winner = 0
+  0..n
+    |> each |i| {
+      let [set_a, a] = ranked[i]
+      if a * 2 <= winner { break nil }
+      i..n
+        |> each |j| {
+          let [set_b, b] = ranked[j]
+          if a + b <= winner { break nil }
+          if bit_and(set_a, set_b) == 0 {
+            winner = a + b
+            break nil
+          }
+        }
     }
-    |> max
+  winner
 }
+
+part_one:
+  parse_valves(input)
+    |> pressure_by_set(30)
+    |> values
+    |> max
+
+part_two: parse_valves(input) |> pressure_by_set(26) |> best_pair
 
 test: {
   input: "Valve AA has flow rate=0; tunnels lead to valves DD, II, BB
@@ -117,9 +144,16 @@ Valve JJ has flow rate=21; tunnel leads to valve II"
   part_two: 1707
 }
 
+test: {
+  input: "Valve AA has flow rate=10; tunnel leads to valve BB
+Valve BB has flow rate=0; tunnel leads to valve AA"
+  part_one: 290
+  part_two: 250
+}
+
 @slow
 test: {
-  input: read("aoc://2022/16")
+  input: read("aoc2022_day16.input")
   part_one: 1880
   part_two: 2520
 }

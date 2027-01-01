@@ -3,13 +3,43 @@ name: 2023 Santa-Lang Test
 on:
   push:
     paths:
-      - .github/**
       - 2023/santa-lang/**
+      - .github/workflows/2023-santa-lang-test.yml
+  pull_request:
+    paths:
+      - 2023/santa-lang/**
+      - .github/workflows/2023-santa-lang-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: make test
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: eddmann/santa-lang
+          ref: 4faaeecc794b1f2c8671c87690c307bd75317101
+          path: .santa-tools
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config libcurl4-openssl-dev libssl-dev zlib1g-dev
+      - name: Build Dancer and Tinsel
+        run: |
+          make -C .santa-tools build IMPL=dancer
+          cli=$(make -s -C .santa-tools cli-path IMPL=dancer)
+          echo "SANTA=$cli" >> "$GITHUB_ENV"
+      - run: make fmt check
         working-directory: 2023/santa-lang
+      - if: github.event_name != 'workflow_dispatch'
+        run: make test
+        working-directory: 2023/santa-lang
+      - if: github.event_name == 'workflow_dispatch'
+        run: make test-slow
+        working-directory: 2023/santa-lang
+        timeout-minutes: 120

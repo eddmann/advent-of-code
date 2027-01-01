@@ -1,40 +1,39 @@
-input: read("aoc://2018/9")
+input: read("aoc2018_day09.input")
 
-let parse_game = ints
+let play_game = |scale, input| {
+  let [players, points] = ints(input)
+  let limit = scale * points
+  let mut next = [0] * (limit + 1)
+  let mut scores = [0] * players
+  let mut current = 0
 
-let play_game = |players, max_points| {
-  let scores = fold_s(
-    [#{}, [0]],
-    |[scores, circle], points| {
-      if points % 23 != 0 {
-        let rotated = rotate(2, circle)
-        return [scores, rotated + [points]]
+  1..=limit
+    |> each |marble| {
+      if marble % 23 == 0 {
+        // Every ordinary insertion advances two positions clockwise.
+        // The last five inserted marbles and the older marbles between
+        // them form this arc, ending at the current marble.
+        // m-5, removed, m-4, _, m-3, _, m-2, _, m-1
+        let left = marble - 5
+        let removed = next[left]
+        current = next[removed]
+        next = assoc(left, current, next)
+        let player = marble % players
+        scores = assoc(player, scores[player] + marble + removed, scores)
+      } else {
+        let left = next[current]
+        let right = next[left]
+        next = assoc(left, marble, next)
+        next = assoc(marble, right, next)
+        current = marble
       }
-
-      let rotated = rotate(-6, circle);
-
-      [
-        scores |> update_d(points % players, 0, |score| score + points + first(rotated)),
-        rest(rotated)
-      ]
-    },
-    1..=max_points
-  );
-
+    }
   max(scores)
 }
 
-part_one: {
-  let [players, points] = parse_game(input);
+part_one: play_game(1, input)
 
-  play_game(players, points)
-}
-
-part_two: {
-  let [players, points] = parse_game(input);
-
-  play_game(players, points * 100)
-}
+part_two: play_game(100, input)
 
 test: {
   input: "10 players; last marble is worth 1618 points"
@@ -63,7 +62,7 @@ test: {
 
 @slow
 test: {
-  input: read("aoc://2018/9")
+  input: read("aoc2018_day09.input")
   part_one: 425688
   part_two: 3526561003
 }
