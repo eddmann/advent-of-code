@@ -1,40 +1,61 @@
-input: read("aoc://2018/3")
+input: read("aoc2018_day03.input")
 
-let parse_claims = lines
-  >> map |line| {
-    let [id, x, y, width, height] = ints(line);
+// A row is an Integer. All squares in a claim share the same horizontal mask.
+let parse_claim = |line| {
+  let [id, x, y, width, height] = ints(line)
+  let mask = bit_shift_left(bit_shift_left(1, width) - 1, x)
+  [id, y..y + height, mask]
+}
 
-    #{id, x, y, width, height}
-  }
+let claims = lines >> map(parse_claim)
 
-let compute_squares = |claim| {
-  claim["x"]..claim["x"] + claim["width"]
-    |> flat_map |x| {
-      claim["y"]..claim["y"] + claim["height"] |> map(|y| [x, y])
+let overlaps = |claims| {
+  let mut covered = #{}
+  let mut repeated = #{}
+  claims
+    |> each |[_, rows, mask]| {
+      rows
+        |> each |y| {
+          let row = covered[y] ?? 0
+          repeated = assoc(y, bit_or(repeated[y] ?? 0, bit_and(row, mask)), repeated)
+          covered = assoc(y, bit_or(row, mask), covered)
+        }
     }
-    |> set
+  repeated
 }
 
-let compute_fabric = fold(#{}) |fabric, claim| {
-  compute_squares(claim) |> fold(fabric, |fabric, square| update_d(square, 0, _ + 1, fabric))
+// Clearing the lowest set bit counts each overlapped square once.
+let squares = |row| {
+  let count_bits = |bits, total| if bits == 0 {
+    total
+  } else {
+    count_bits(bit_and(bits, bits - 1), total + 1)
+  }
+  count_bits(row, 0)
 }
 
-part_one: {
-  parse_claims(input)
-    |> compute_fabric
-    |> filter(_ > 1)
-    |> size
-}
+part_one:
+  claims(input)
+    |> overlaps
+    |> values
+    |> map(squares)
+    |> sum
 
 part_two: {
-  let claims = parse_claims(input)
-  let fabric = compute_fabric(claims);
+  let fabric = claims(input)
+  let shared = overlaps(fabric)
+  fabric
+    |> find(|[_, rows, mask]| rows |> all?(|y| bit_and(shared[y], mask) == 0))
+    |> first
+}
 
-  claims
-    |> find |claim| {
-      compute_squares(claim) |> all?(|square| fabric[square] == 1)
-    }
-    |> get("id")
+test: {
+  input: "#1 @ 1,0: 3x1
+#2 @ 1,0: 3x1
+#3 @ 2,0: 1x1
+#4 @ 4,0: 1x1"
+  part_one: 3
+  part_two: 4
 }
 
 test: {
@@ -44,7 +65,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2018/3")
+  input: read("aoc2018_day03.input")
   part_one: 119551
   part_two: 1124
 }

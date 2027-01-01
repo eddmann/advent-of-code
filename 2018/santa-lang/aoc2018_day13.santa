@@ -1,86 +1,100 @@
-input: read("aoc://2018/13")
+input: read("aoc2018_day13.input")
 
 let parse_map = |input| {
-  let parsed_map = zip(0.., lines(input))
-    |> flat_map |[y, row]| {
-      zip(0.., split("", row))
-        |> filter(|[_, path]| path != " ")
-        |> map(|[x, path]| [[y, x], path])
-    }
-    |> dict
-
-  let cart_map = parsed_map |> map |path| {
-    match path {
-      "^" { "|" }
-      "v" { "|" }
-      "<" { "-" }
-      ">" { "-" }
-      _ { path }
-    }
-  }
-
-  let carts = parsed_map
-    |> list
-    |> fold([]) |carts, [position, path]| {
-      match path {
-        "^" { [..carts, [position, [-1, 0], 0]] }
-        "v" { [..carts, [position, [1, 0], 0]] }
-        "<" { [..carts, [position, [0, -1], 0]] }
-        ">" { [..carts, [position, [0, 1], 0]] }
-        _ { carts }
+  let parsed_map =
+    zip(0.., lines(input))
+      |> flat_map |[y, row]| {
+        zip(0.., split("", row))
+          |> filter(|[_, path]| path != " ")
+          |> map(|[x, path]| [[y, x], path])
       }
-    }
+      |> dict
+
+  let cart_map =
+    parsed_map
+      |> map |path| {
+        match path {
+          "^" { "|" }
+          "v" { "|" }
+          "<" { "-" }
+          ">" { "-" }
+          _ { path }
+        }
+      }
+
+  let carts =
+    parsed_map
+      |> list
+      |> fold([]) |carts, [position, path]| {
+        match path {
+          "^" { [..carts, [position, [-1, 0], 0]] }
+          "v" { [..carts, [position, [1, 0], 0]] }
+          "<" { [..carts, [position, [0, -1], 0]] }
+          ">" { [..carts, [position, [0, 1], 0]] }
+          _ { carts }
+        }
+      }
 
   return [cart_map, carts]
 }
 
-let tick = |cart_map, carts| {
-  carts
-    |> sort(|[[y1, x1]], [[y2, x2]]| x1 < x2 && y1 < y2)
-    |> map |[position, direction, intersection]| {
-      let [y, x] = position
-      let [dy, dx] = direction
-      let next_position = [y + dy, x + dx];
-
-      match [cart_map[next_position], intersection] {
-        ["\\", _] { [next_position, [dx, dy], intersection] }
-        ["/", _] { [next_position, [-dx, -dy], intersection] }
-        ["+", 0] { [next_position, [-dx, dy], (intersection + 1) % 3] }
-        ["+", 1] { [next_position, direction, (intersection + 1) % 3] }
-        ["+", 2] { [next_position, [dx, -dy], (intersection + 1) % 3] }
-        _ { [next_position, direction, intersection] }
-      }
-    }
-}
-
-part_one: {
-  let [cart_map, carts] = parse_map(input)
-
-  let [[y, x]] = iterate(tick(cart_map), carts)
-    |> map |carts| {
-      carts |> find |cart| {
-        carts |> any?(|that| cart != that && cart[0] == that[0])
-      }
-    }
-    |> find(|first_crash| first_crash);
-
-  "" + x + "," + y
-}
-
-let remove_crashes = |carts| {
-  carts |> filter |cart| {
-    carts |> all?(|that| cart == that || cart[0] != that[0])
+let move_cart = |track, [[y, x], [dy, dx], turn]| {
+  let position = [y + dy, x + dx]
+  match [track[position], turn] {
+    ["\\", _] { [position, [dx, dy], turn] }
+    ["/", _] { [position, [-dx, -dy], turn] }
+    ["+", 0] { [position, [-dx, dy], 1] }
+    ["+", 1] { [position, [dy, dx], 2] }
+    ["+", 2] { [position, [dx, -dy], 0] }
+    _ { [position, [dy, dx], turn] }
   }
 }
 
-part_two: {
-  let [cart_map, carts] = parse_map(input)
+let coordinates = |[y, x]| "" + x + "," + y
 
-  let [[[y, x]]] = iterate(tick(cart_map) >> remove_crashes, carts) |> find |carts| {
-    size(carts) == 1
-  };
+let run = |first_crash?, input| {
+  let [track, initial] = parse_map(input)
+  0..
+    |> fold(initial) |carts, _| {
+      let mut ordered =
+        carts
+          |> sort(|[[y1, x1]], [[y2, x2]]| if y1 == y2 { x1 < x2 } else { y1 < y2 })
+      // Both moved and waiting carts occupy the track. Remove a pair immediately.
+      let mut occupied = zip(map(first, ordered), 0..) |> dict
+      let crash =
+        0..size(ordered)
+          |> find_map |i| {
+            if ordered[i] == nil { return nil }
+            let [old] = ordered[i]
+            let moved = move_cart(track, ordered[i])
+            let [position] = moved
+            occupied = assoc(old, nil, occupied)
+            if let other = occupied[position] {
+              if first_crash? { return position }
+              occupied = assoc(position, nil, occupied)
+              ordered = assoc(i, nil, ordered)
+              ordered = assoc(other, nil, ordered)
+            } else {
+              occupied = assoc(position, i, occupied)
+              ordered = assoc(i, moved, ordered)
+            }
+            nil
+          }
+      if crash { break coordinates(crash) }
+      let remaining = filter(_ != nil, ordered)
+      if !first_crash? && size(remaining) == 1 { break coordinates(remaining[0][0]) }
+      remaining
+    }
+}
 
-  "" + x + "," + y
+part_one: run(true, input)
+
+part_two: run(false, input)
+
+test: {
+  input: "><->-"
+  part_one: "1,0"
+  part_two: "4,0"
 }
 
 test: {
@@ -95,7 +109,7 @@ test: {
 
 @slow
 test: {
-  input: read("aoc://2018/13")
+  input: read("aoc2018_day13.input")
   part_one: "119,41"
   part_two: "45,136"
 }

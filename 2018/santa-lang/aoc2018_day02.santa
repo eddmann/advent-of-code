@@ -1,14 +1,17 @@
-input: read("aoc://2018/2")
+input: read("aoc2018_day02.input")
 
 part_one: {
-  let counter = fold(#{}, |frequencies, value| update_d(value, 0, _ + 1, frequencies));
+  let counter = fold(
+    #{},
+    |frequencies, value| update(value, |n| (n ?? 0) + 1, frequencies),
+  )
 
   input
     |> lines
     |> fold([0, 0]) |[twos, threes], id| {
       let frequencies = counter(id) |> values
       let two = if frequencies `includes?` 2 { 1 } else { 0 }
-      let three = if frequencies `includes?` 3 { 1 } else { 0 };
+      let three = if frequencies `includes?` 3 { 1 } else { 0 }
 
       [twos + two, threes + three]
     }
@@ -16,17 +19,18 @@ part_one: {
 }
 
 part_two: {
-  let checksum = |cmp, pair| fold(
-    "",
-    |acc, [x, y]| if cmp(x, y) { acc + x } else { acc },
-    zip(..pair)
-  );
-
-  input
-    |> lines
-    |> combinations(2)
-    |> find(|pair| checksum(!=, pair) |> size == 1)
-    |> checksum(==)
+  let ids = lines(input)
+  0..size(first(ids))
+    |> find_map |i| {
+      let mut seen = #{}
+      ids
+        |> find_map |id| {
+          let common = id[0..i] + id[i + 1..]
+          if let previous = seen[common] { if previous != id[i] { return common } }
+          seen = assoc(common, id[i], seen)
+          nil
+        }
+    }
 }
 
 test: {
@@ -52,7 +56,7 @@ wvxyz"
 }
 
 test: {
-  input: read("aoc://2018/2")
+  input: read("aoc2018_day02.input")
   part_one: 6474
   part_two: "mxhwoglxgeauywfkztndcvjqr"
 }

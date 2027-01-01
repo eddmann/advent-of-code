@@ -1,52 +1,58 @@
-input: read("aoc://2018/10")
+input: read("aoc2018_day10.input")
 
-let parse_points = lines
-  >> map |point| {
-    let [x, y, vx, vy] = ints(point);
+let parse_points =
+  lines
+    >> map |point| {
+      let [x, y, vx, vy] = ints(point)
 
-    #{x, y, vx, vy}
-  }
+      #{x, y, vx, vy}
+    }
 
 let bounding_size = |points, seconds| {
   let xs = points |> map(|p| p["x"] + p["vx"] * seconds)
-  let ys = points |> map(|p| p["y"] + p["vy"] * seconds);
+  let ys = points |> map(|p| p["y"] + p["vy"] * seconds)
 
   max(xs) - min(xs) + max(ys) - min(ys)
 }
 
 let draw = |points, seconds| {
-  let moved_points = points
-    |> map(|p| [p["x"] + p["vx"] * seconds, p["y"] + p["vy"] * seconds])
-    |> set
+  let moved_points =
+    points
+      |> map(|p| [p["x"] + p["vx"] * seconds, p["y"] + p["vy"] * seconds])
+      |> set
 
-  let [xs, ys] = zip(..list(moved_points));
+  let [xs, ys] = zip(..list(moved_points))
 
   min(ys)..=max(ys)
     |> map |y| {
       min(xs)..=max(xs)
         |> map(|x| if moved_points `includes?` [x, y] { "#" } else { " " })
-        |> fold("", +)
+        |> join("")
     }
     |> fold("", |acc, row| acc + row + "\n")
 }
 
+// The sum of the spans is convex in time. Bracket the first positive
+// slope by doubling, then find it with a binary search.
 let find_message_time = |points| {
-  let size_at = bounding_size(points);
-
-  0.. |> find(|t| size_at(t) < size_at(t + 1))
+  let size_at = memoize(bounding_size(points))
+  let growing? = |t| size_at(t) < size_at(t + 1)
+  let upper = iterate(_ * 2, 1) |> find(growing?)
+  let search = |lo, hi| {
+    if lo == hi { return lo }
+    let mid = (lo + hi) / 2
+    if growing?(mid) { search(lo, mid) } else { search(mid + 1, hi) }
+  }
+  search(0, upper)
 }
 
 part_one: {
-  let points = parse_points(input);
+  let points = parse_points(input)
 
-  points
-    |> find_message_time
-    |> draw(points)
+  points |> find_message_time |> draw(points)
 }
 
-part_two: {
-  parse_points(input) |> find_message_time
-}
+part_two: parse_points(input) |> find_message_time
 
 test: {
   input: "position=< 9,  1> velocity=< 0,  2>
@@ -84,6 +90,6 @@ position=<-3,  6> velocity=< 2, -1>"
 }
 
 test: {
-  input: read("aoc://2018/10")
+  input: read("aoc2018_day10.input")
   part_two: 10605
 }

@@ -1,63 +1,39 @@
-input: read("aoc://2018/8")
+input: read("aoc2018_day08.input")
 
-let parse_license = ints
-
-part_one: {
-  let sum_metadata = |license| {
-    let [children, meta, ..rest] = license
-
-    if children == 0 {
-      return [sum(rest[0..meta]), rest[meta..]]
-    }
-
-    let [total, next_rest] = fold(
-      [0, rest],
-      |[total, rest]| {
-        let [sub_total, next_rest] = sum_metadata(rest);
-
-        [total + sub_total, next_rest]
-      },
+// Each node consumes its header, its child subtrees and then its metadata.
+let read_tree = |value, license| {
+  let node = |start| {
+    let children = license[start]
+    let entries = license[start + 1]
+    let [values, offset] =
       0..children
-    );
-
-    [total + sum(next_rest[0..meta]), next_rest[meta..]]
-  };
-
-  parse_license(input)
-    |> sum_metadata
-    |> first
+        |> fold([[], start + 2]) |[values, offset], _| {
+          let [child, next] = node(offset)
+          [push(child, values), next]
+        }
+    let end = offset + entries
+    [value(values, license[offset..end]), end]
+  }
+  first(node(0))
 }
 
+part_one: ints(input) |> read_tree(|children, metadata| sum(children) + sum(metadata))
+
 part_two: {
-  let root_value = |license| {
-    let [children, meta, ..rest] = license
-
-    if children == 0 {
-      return [sum(rest[0..meta]), rest[meta..]]
+  ints(input)
+    |> read_tree |children, metadata| {
+      if size(children) == 0 { return sum(metadata) }
+      metadata
+        |> filter(_ > 0)
+        |> map(|index| children[index - 1] ?? 0)
+        |> sum
     }
+}
 
-    let [metadata, next_rest] = fold(
-      [[], rest],
-      |[metadata, rest]| {
-        let [sub_metadata, next_rest] = root_value(rest);
-
-        [[..metadata, sub_metadata], next_rest]
-      },
-      0..children
-    )
-
-    let value = fold(
-      0,
-      |acc, idx| if get(idx - 1, metadata) { acc + get(idx - 1, metadata) } else { acc },
-      next_rest[0..meta]
-    );
-
-    [value, next_rest[meta..]]
-  };
-
-  parse_license(input)
-    |> root_value
-    |> first
+test: {
+  input: "1 2 0 1 7 0 2"
+  part_one: 9
+  part_two: 0
 }
 
 test: {
@@ -67,7 +43,7 @@ test: {
 }
 
 test: {
-  input: read("aoc://2018/8")
+  input: read("aoc2018_day08.input")
   part_one: 44838
   part_two: 22198
 }

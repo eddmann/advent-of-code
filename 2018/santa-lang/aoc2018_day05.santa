@@ -1,34 +1,43 @@
-input: read("aoc://2018/5")
+input: read("aoc2018_day05.input")
 
-let reaction_units = |polymer| {
-  polymer
-    |> fold("") |polymer, unit| {
-      if polymer[-1] != unit && upper(unit) == upper(if polymer[-1] { polymer[-1] } else { "" }) {
-        polymer[0..-1]
-      } else {
-        polymer + unit
+// Only the top of the surviving stack can react with the next unit.
+// Removing a unit type commutes with cancelling an adjacent opposite
+// pair. Either both members disappear or they still cancel.
+let letters = "abcdefghijklmnopqrstuvwxyz"
+let codes = zip(letters + upper(letters), [..(1..=26), ..(-1..=-26)]) |> dict
+
+let react = |skip_type, units| {
+  let mut stack = [0] * (size(units) + 1)
+  let mut top = 0
+  units
+    |> each |unit| {
+      if abs(unit) != skip_type {
+        if stack[top] == -unit {
+          top = top - 1
+        } else {
+          top = top + 1
+          stack = assoc(top, unit, stack)
+        }
       }
     }
-    |> size
+  stack[1..top + 1]
 }
 
-part_one: {
-  reaction_units(input)
-}
+let reduced = lines >> first >> list >> map(get(_, codes)) >> react(0)
+
+part_one: reduced(input) |> size
 
 part_two: {
-  let unit_types = input
-    |> map(lower)
-    |> set;
-
-  unit_types
-    |> map |type| {
-      input
-        |> replace(type, "")
-        |> replace(upper(type), "")
-        |> reaction_units
-    }
+  let once = reduced(input)
+  1..=26
+    |> map(|kind| size(react(kind, once)))
     |> min
+}
+
+test: {
+  input: "abBA"
+  part_one: 0
+  part_two: 0
 }
 
 test: {
@@ -39,7 +48,7 @@ test: {
 
 @slow
 test: {
-  input: read("aoc://2018/5")
+  input: read("aoc2018_day05.input")
   part_one: 10132
   part_two: 4572
 }
